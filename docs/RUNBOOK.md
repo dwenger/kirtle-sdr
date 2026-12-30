@@ -72,6 +72,8 @@ Run `swift run ci` on a Mac before every push. It is the only place the checks r
 3. Resolve every review comment. No approval is required, because the project has one maintainer.
 4. Squash and merge. GitHub then deletes the branch.
 
+Merge on GitHub, or with `gh pr merge --squash`. Don't push a branch to `main` yourself: GitHub refuses commits that have no pull request, but accepts ones that already belong to an open pull request.
+
 To keep your email address out of the history, turn on **Keep my email addresses private** in your [GitHub email settings](https://github.com/settings/emails) before you merge on the website.
 
 ## 7. GitHub settings

@@ -14,6 +14,30 @@ The app must open the dongle from inside the App Sandbox. We tested the options 
 
 IOUSBHost is Apple's current framework for USB. IOUSBLib is its older C interface.
 
+We also tried opening the dongle directly, without Accessory Access:
+
+| Setup | IOUSBHost, device | IOUSBHost, interfaces | IOUSBLib, device and interfaces |
+|---|---|---|---|
+| Sandbox, no USB entitlement | Fails, `0xe00002e2` | Fails, `0xe00002c9` | Fails, `0xe00002be` |
+| Sandbox with `com.apple.security.device.usb` | Fails, `0xe00002e2` | Fails, `0xe00002c9` | Works |
+| No sandbox | Works | Works | Works |
+
+Both frameworks work without the sandbox, so the sandbox is what blocks them. Its rules, in `/System/Library/Sandbox/Profiles/application.sb`, show why: for USB devices, that entitlement allows only the two connection types IOUSBLib uses, `IOUSBDeviceUserClientV2` and `IOUSBInterfaceUserClientV3`.
+
+macOS describes the errors as "not permitted" (`0xe00002e2`), "internal error" (`0xe00002c9`) and "resource shortage" (`0xe00002be`). The last two don't mention permissions, so check the entitlements first when you see them.
+
+The V4 has two interfaces. Interface 0 has one endpoint, which carries the samples, and interface 1 has none.
+
+### Repeat the test
+
+Do this after a major macOS update, because Apple may change what the sandbox allows.
+
+1. On a branch you won't merge, change `App/KirtleSDR/KirtleSDR.entitlements` to match a row in the first table. `swift run ci` will reject the change, which is expected.
+2. Sign and run the app as the [runbook](../RUNBOOK.md#3-sign-and-run-the-app) describes, then attach the dongle.
+3. The window shows that the dongle is connected, or the step that failed and its code.
+
+If IOUSBHost ever works with no added entitlement, remove the exception. The app can't repeat the IOUSBLib results or the ones without Accessory Access. Those came from a separate test app, which wasn't kept.
+
 ## Decision
 
 - Find and open the dongle with Accessory Access. The person attaches it from the menu bar.

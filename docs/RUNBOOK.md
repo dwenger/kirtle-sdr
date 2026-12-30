@@ -61,14 +61,19 @@ ioreg -r -l -w0 -n "Blog V4" | grep UsbExclusiveOwner
 
 ## 5. CI
 
-Run `swift run ci` on a Mac before every push. It is the only place the checks run, because GitHub Actions is turned off for this repository. `.github/workflows/ci.yml` can start the same command if that ever changes. [Decision 5](adr/0005-swift-ci.md) explains why.
+`.github/workflows/ci.yml` runs `swift run ci` on GitHub for every pull request, and again when `main` changes. It uses GitHub's standard `xcode-27` runner, which is free for public repositories. [Decision 5](adr/0005-swift-ci.md) explains the choice.
+
+- **Run it on your Mac first.** It is the same command, so you find problems sooner.
+- **An outside contributor's pull request waits for the owner.** Read the whole change, then choose **Approve workflows to run** on the pull request.
+- **No dongle is attached to the runner.** Test anything that touches USB on a Mac with a real one.
+- **Xcode is pinned** by `DEVELOPER_DIR` in the workflow. GitHub removes old versions over time. If the job can't find Xcode, choose a newer one from the [runner's software list](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
 
 ## 6. Change the main branch
 
 `main` accepts changes only through pull requests, and the owner is bound by this too.
 
 1. Create a branch, commit, and run `swift run ci`.
-2. Push the branch and open a pull request. Paste the result of `swift run ci` into it.
+2. Push the branch and open a pull request. Wait for the **ci** check to pass.
 3. Resolve every review comment. No approval is required, because the project has one maintainer.
 4. Squash and merge. GitHub then deletes the branch.
 
@@ -82,12 +87,15 @@ These live on GitHub, not in the code. Set them again if the repository is ever 
 
 | Setting | Value |
 |---|---|
-| Ruleset "Protect main", on the default branch | Pull request required with 0 approvals, comments resolved, squash merges only, linear history, no force pushes, no deletion, no bypass |
+| Ruleset "Protect main", on the default branch | Pull request required with 0 approvals, the **ci** check passed, comments resolved, squash merges only, linear history, no force pushes, no deletion, no bypass |
 | Ruleset "Protect version tags", on `v*` | Tags can't be moved or deleted, no bypass |
 | Merge methods | Squash only, and branches are deleted after merging |
-| GitHub Actions | Off |
+| GitHub Actions | On. Only `actions/checkout` is allowed, pinned to a full commit SHA |
+| Workflow token | Read-only, and can't approve pull requests |
+| Workflows from outside contributors | Every run needs the owner's approval |
+| Actions secrets and self-hosted runners | None |
 | Secret scanning and push protection | On |
-| Dependabot alerts | On. Update pull requests are off, because they need GitHub's runners |
+| Dependabot alerts | On. Update pull requests are off |
 | Private vulnerability reporting | On |
 | Immutable releases | On |
 
@@ -97,13 +105,12 @@ To see the rules that apply to `main`:
 gh api repos/dwenger/kirtle-sdr/rules/branches/main
 ```
 
-Three settings are left out on purpose:
+Two settings are left out on purpose:
 
-- **Required status checks**, because no checks run on GitHub. Requiring one would block every merge.
 - **Required approvals**, because nobody else can approve the owner's pull requests.
-- **Code scanning**, because it needs a runner.
+- **Code scanning**, because CI is limited to the one job above.
 
-If Actions is ever turned on, first allow only `actions/checkout`, require actions to be pinned to a full commit SHA, keep the workflow token read-only, and require approval for all external contributors. Turning Actions off clears the first two.
+If you ever turn Actions off, check its settings when you turn it back on. Turning it off clears the list of allowed actions and the SHA rule.
 
 ## 8. Release
 

@@ -8,8 +8,9 @@ These apply to people and coding agents alike. Read this file, then the [decisio
 2. **Never write or guess a radio chip or tuner command.** That covers register addresses, vendor requests, initialization tables and gain tables. This work waits for documentation the project may legally use ([decision 4](docs/adr/0004-clean-room-hardware-support.md)). If a task needs one, stop and say so.
 3. **Never publish private details.** No email addresses, local paths, signing teams, serial numbers, keys or profiles, in files, commits, branches, issues or pull requests.
 4. **Mention only this project, the hardware it supports and public documentation.** Don't bring in names, paths or text from anything else on the machine.
-5. **Never add an entitlement, a dependency, a network connection or a place to store data** without a decision that the owner has approved.
-6. **Never push, open a pull request, publish or change repository settings** unless the owner asked for it. Never turn off or work around a branch rule, a tag rule or a security feature, even if it blocks your work. Say what is blocked instead.
+5. **Never add a workflow, an action, a secret or a self-hosted runner, and never use `pull_request_target`.** The one workflow stays a launcher for `swift run ci`.
+6. **Never add an entitlement, a dependency, a network connection or a place to store data** without a decision that the owner has approved.
+7. **Never push, open a pull request, publish or change repository settings** unless the owner asked for it. Never turn off or work around a branch rule, a tag rule or a security feature, even if it blocks your work. Say what is blocked instead.
 
 ## How to work
 
@@ -64,4 +65,4 @@ The headers in the SDK are often more complete than the website, Accessory Acces
 
 ## Commits
 
-`main` accepts changes only through pull requests, with squash merges ([runbook](docs/RUNBOOK.md#6-change-the-main-branch)). Work on a short-lived branch, and put the result of `swift run ci` in the pull request. Write the subject as an instruction, such as "Show the dongle's name". Commit with a GitHub noreply address.
+`main` accepts changes only through pull requests, with squash merges ([runbook](docs/RUNBOOK.md#6-change-the-main-branch)). Work on a short-lived branch. The **ci** check must pass on GitHub before a merge. Write the subject as an instruction, such as "Show the dongle's name". Commit with a GitHub noreply address.

@@ -48,12 +48,9 @@ func checkPolicy() throws -> [String] {
     problems += try Policy.entitlementViolations(Data(contentsOf: URL(filePath: Policy.entitlementsPath)))
         .map { "\(Policy.entitlementsPath): \($0)" }
 
-    // A new repository has no commits yet.
-    if try !output(of: "git", "rev-list", "--all", "--max-count=1").isEmpty {
-        let addresses = try output(of: "git", "log", "--all", "--format=%ae%n%ce").split(separator: "\n").map(String.init)
-        for address in Set(addresses) where !Policy.isPublicAddress(address) {
-            problems.append("The commit history contains a personal email address.")
-        }
+    let addresses = try output(of: "git", "log", "--format=%ae%n%ce").split(separator: "\n").map(String.init)
+    for address in Set(addresses) where !Policy.isPublicAddress(address) {
+        problems.append("The commit history contains a personal email address.")
     }
     return problems
 }

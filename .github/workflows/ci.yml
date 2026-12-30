@@ -1,14 +1,19 @@
 # A launcher only. Every check is Swift code in Sources/ci, and `swift run ci` runs the same checks on a Mac.
-# GitHub Actions is turned off for this repository. Never add a push or pull_request trigger: it could let a
-# stranger's pull request run code on a self-hosted Mac (docs/adr/0005-swift-ci.md).
+# It uses GitHub's standard runner, which starts clean every time. Never use a self-hosted runner, secrets or
+# pull_request_target here: a stranger's pull request could abuse them (docs/adr/0005-swift-ci.md).
 name: CI
-on: workflow_dispatch
+on:
+  pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
   ci:
-    runs-on: [self-hosted, macOS]
+    runs-on: xcode-27
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -27,7 +27,7 @@ Treat everything a USB device sends as untrusted. Check lengths and values befor
 ## The repository
 
 - `main` changes only through pull requests. Nobody can force-push to it or delete it, the owner included. Version tags and published releases can't be changed.
-- GitHub Actions is off, so a pull request can't run code on anyone's machine.
+- Every change must pass CI before it reaches `main`. CI runs on GitHub's own machines with a read-only token and no secrets, and an outside contributor's pull request runs only after the owner approves it.
 - GitHub scans for leaked secrets, blocks pushes that contain them and reports known problems in dependencies.
 - No third-party code runs in the app. The only outside dependency is GitHub's checkout action, pinned to a commit.
 - `swift run ci` rejects signing teams, personal email addresses and local paths in tracked files.

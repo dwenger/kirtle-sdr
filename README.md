@@ -38,6 +38,7 @@ The app collects nothing and has no network permission. It stores no user data t
 - [User guide](docs/USER_GUIDE.md): attach and detach a dongle, and fix common problems
 - [Runbook](docs/RUNBOOK.md): set up a Mac, build, sign, run and release
 - [Decisions](docs/adr): why the project is built this way
+- [Specs](docs/specs): work that is ready to build, starting with [FM audio from a recording](docs/specs/0001-fm-from-recordings.md)
 - [Security](SECURITY.md): what the app can access, and how to report a problem
 - [Changelog](CHANGELOG.md)
 - [AGENTS.md](AGENTS.md): rules for anyone changing the code, coding agents included

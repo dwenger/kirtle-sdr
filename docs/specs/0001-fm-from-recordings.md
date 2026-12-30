@@ -1,0 +1,368 @@
+# Spec 1. Broadcast FM audio and spectrum from a recording
+
+**Status:** proposed. Merging this file approves it for building.
+
+Build a Swift library that turns raw samples from an RTL-SDR dongle into mono FM audio and spectrum data, and a small command line tool that runs it on a recording. No dongle, USB code, network or app change is involved.
+
+Read [AGENTS.md](../../AGENTS.md) first. Its rules apply here, above all: don't open or recall GPL radio code, including any other FM receiver. Everything you need is on this page. If something is missing or proves wrong, stop and say so instead of filling the gap.
+
+## 1. Scope
+
+| In | Out, each needing its own spec |
+|---|---|
+| Raw 8-bit recordings at 2,400,000 samples per second | Other sample rates and file formats, such as SigMF |
+| One FM station at a chosen offset from the center of the recording | Finding stations automatically |
+| Mono audio at 48,000 samples per second, saved as WAV | Stereo, RDS, live playback, squelch, volume |
+| Spectrum frames as numbers | Drawing them, with Metal |
+| A library and a developer tool | Any change to `App/`, `KirtleUI` or `KirtleUSB` |
+
+Why these limits:
+
+- **Mono first.** Every station's signal carries the mono sum, and a mono receiver only has to remove the rest. Stereo builds on the same first four stages.
+- **One sample rate.** 2,400,000 divides by whole numbers down to 48,000 (10, then 5), so no resampler is needed. RTL-SDR Blog gives 2.56 million as the highest rate that doesn't drop samples ([S5](#sources)), so 2.4 million is within what the dongle can deliver.
+- **A tool, not the app.** Opening a file in the sandboxed app needs a new entitlement, and that needs a separate decision.
+
+## 2. Approach
+
+| Option | Verdict |
+|---|---|
+| **Accelerate (vDSP) for the filters, conversion and Fourier transform, plain Swift for the rest** | **Chosen.** It is Apple's own framework, adds no dependency and is called from Swift |
+| Plain Swift throughout | The fallback for any vDSP call that fails its test here |
+| Metal compute | Ruled out. [Decision 1](../adr/0001-swift-and-apple-frameworks.md) limits Metal to the display |
+
+A throwaway prototype of sections 4 to 6, spectrum included, ran about 40 times faster than real time on an Apple M1 Pro with macOS 27.3.1 and Swift 6.4.4. It didn't read or write files. [Section 9](#9-speed) says how to measure the finished tool.
+
+## 3. What to add
+
+| Path | Contents |
+|---|---|
+| `Sources/KirtleDSP` | The library. Imports Accelerate only. No files, printing, clock or global state |
+| `Sources/KirtleTestSignals` | Generates test recordings. Imports nothing but Foundation. Doesn't depend on `KirtleDSP`, so that the two can't share a mistake |
+| `Sources/kirtle-decode` | The tool. Depends on both |
+| `Tests/KirtleDSPTests`, `Tests/KirtleDecodeTests` | Swift Testing |
+
+Give each target the `strict` settings in `Package.swift`. Add no product: the app doesn't use these yet. Don't make `KirtleUI` or `KirtleUSB` depend on them.
+
+## 4. Input format
+
+- The file has no header. Each sample is two unsigned bytes, I then Q. SigMF calls this `cu8` ([S4](#sources)).
+- Convert each byte `b` to `(b − 127.5) / 127.5`. This maps 0...255 onto −1...+1 evenly. It is this project's definition: the sources we may use describe the zero level only as about the middle of the range.
+- A complex tone of amplitude 1 is **0 dBFS**.
+- A positive frequency is one where Q lags I by a quarter cycle: `I = cos(2πft)`, `Q = sin(2πft)`.
+
+No header means no way to detect a wrong format for certain. The tool rejects what it can (section 8) and reports measurements that show the rest.
+
+## 5. The receiver
+
+Six stages, in this order. `x[n] = 0` for `n < 0` everywhere. All arithmetic on samples is `Float`. Compute coefficients in `Double`, then convert them.
+
+| # | Stage | Rate after it |
+|---|---|---|
+| 1 | Convert bytes to complex samples | 2,400,000 |
+| 2 | Shift the station to 0 Hz | 2,400,000 |
+| 3 | Channel filter, keep 1 in 10 | 240,000 |
+| 4 | FM demodulation | 240,000 |
+| 5 | De-emphasis | 240,000 |
+| 6 | Audio filter, keep 1 in 5 | 48,000 |
+
+### Stage 2: shift
+
+`y[n] = x[n] · e^(−j2πk/2400000)`, where `k = (n · offset) mod 2400000`.
+
+Keep `k` as an integer, carried from block to block. [`vForce.sincos`](https://developer.apple.com/documentation/accelerate/vforce) computes the sines and cosines for a block at once. This keeps the phase exact however long the recording is. `offset` is a whole number of Hz from −1,100,000 to +1,100,000, which keeps the whole 200 kHz channel inside the recording.
+
+### Stages 3 and 6: filters
+
+Both are linear-phase low-pass filters, designed at startup with a Kaiser window ([S7](#sources)). For `n = 0 ..< N`, with `c = (N − 1) / 2`:
+
+```
+h[n] = sinc(2·fc·(n − c) / fs) · I0(β·√(1 − ((n − c) / c)²)) / I0(β)
+sinc(u) = sin(πu) / (πu), and sinc(0) = 1
+I0(v) = Σ ((v/2)^i / i!)²  for i = 0, 1, 2, … until a term is below 1e-17 of the sum
+```
+
+Then divide every `h[n]` by their sum, so that the gain at 0 Hz is exactly 1.
+
+| | Channel filter | Audio filter |
+|---|---|---|
+| Input rate `fs` | 2,400,000 | 240,000 |
+| Taps `N` | 321 | 321 |
+| Cutoff `fc` | 120,000 | 17,000 |
+| `β` | 7.85726 | 7.85726 |
+| Keep 1 in `D` | 10 | 5 |
+| Must pass | 0 to 100,000 Hz, within ±0.002 dB | 0 to 15,000 Hz, within ±0.002 dB |
+| Must stop | from 140,000 Hz, by at least 79 dB | from 19,000 Hz, by at least 79 dB |
+| Center tap, for checking | 0.1000027 | 0.1416658 |
+
+Why these edges: after keeping 1 in 10, anything from 140 kHz up folds onto the 100 kHz we keep. The audio filter must remove the 19 kHz stereo pilot tone and everything above it, and keep audio up to 15 kHz.
+
+Output `m` of a filter that keeps 1 in `D` is:
+
+```
+y[m] = Σ h[k] · x[D·m + D − 1 − k]   for k = 0 ..< N
+```
+
+Each output therefore appears as soon as its `D` inputs have arrived. The taps are symmetric, so [`vDSP_desamp`](https://developer.apple.com/documentation/accelerate/vdsp_desamp) or [`vDSP.downsample`](https://developer.apple.com/documentation/accelerate/vdsp/downsample(_:decimationfactor:filter:result:)-1g4a), which don't reverse the filter, give the same result. Keep the last `N − 1` inputs, plus any not yet used, between blocks. Apple documents that `vDSP_desamp` reads `D·(outputs − 1) + N` inputs, so check that many exist before each call. Filter I and Q separately.
+
+### Stage 4: FM demodulation
+
+`d[m] = arg(y[m] · conj(y[m − 1])) · 240000 / (2π · 75000)`
+
+`arg` is the angle from −π to +π. A deviation of +75 kHz, the maximum in the standard ([S1](#sources)), gives +1.0.
+
+Set `d[0]` to `d[32]` to 0. The channel filter isn't full of real samples until output 33, and the phase of its first outputs can jump by half a turn, which would be heard as a click.
+
+[`vDSP_zvcmul`](https://developer.apple.com/documentation/accelerate/vdsp_zvcmul) and [`vDSP_zvphas`](https://developer.apple.com/documentation/accelerate/vdsp_zvphas) suit this stage. `vDSP_zvcmul` conjugates its first operand, so pass `y[m − 1]` first. Test T4 catches a wrong sign.
+
+### Stage 5: de-emphasis
+
+Stations boost high audio frequencies, and the receiver undoes it. The time constant `τ` is 75 µs in the United States and 50 µs in Europe ([S1](#sources)). There is no safe default, so the caller always chooses.
+
+```
+K = 2 · 240000 · τ
+y[m] = (x[m] + x[m − 1] + (K − 1) · y[m − 1]) / (1 + K)
+```
+
+This is the bilinear transform of a single RC filter. Write it as a plain Swift loop. It runs at 240 kHz because the transform's error at 15 kHz is only 0.1 dB there, and would be far larger at 48 kHz.
+
+### Output
+
+- `Float` audio, where ±1.0 is 75 kHz of deviation. The library doesn't clip, because noise and overmodulation can exceed it.
+- `n` input samples give exactly `n / 50` audio samples, rounded down.
+- Audio is 0.73 ms behind its input (160 / 2,400,000 + 160 / 240,000 seconds). Don't compensate.
+
+## 6. The spectrum
+
+- Take 4,096 samples from stage 1, with no overlap, and multiply by the Hann window `w[n] = 0.5 − 0.5·cos(2πn / 4096)`.
+- Take the forward Fourier transform with [`vDSP.DiscreteFourierTransform`](https://developer.apple.com/documentation/accelerate/vdsp/discretefouriertransform). Create it once and reuse it.
+- Average the power `|X[k]|²` over 20 transforms ([S8](#sources)), then divide by `(Σ w[n])²`, so that a 0 dBFS tone in the middle of a bin reads 0 dB.
+- Reorder so that bin 0 is the lowest frequency. Bin `b` is centered on `(b − 2048) · 2400000 / 4096` Hz from the recording's center.
+- Convert to decibels with `10·log10(max(P, 1e-20))`, so that silence reads −200 dB and never infinity.
+
+A frame covers 81,920 samples, which gives about 29.3 frames a second. Discard an incomplete frame at the end.
+
+## 7. Library interface
+
+Keep these names. Everything else in the library is internal.
+
+```swift
+public enum Deemphasis: Sendable { case off, microseconds50, microseconds75 }
+
+public enum SignalFailure: Error, Equatable, Sendable {
+    case offsetOutOfRange(Int)
+    case incompleteSample(byteCount: Int)
+    case transformUnavailable
+}
+
+/// Complex samples with I and Q in separate arrays of equal length.
+public struct IQBlock: Equatable, Sendable {
+    public let i: [Float], q: [Float]
+}
+
+/// Stage 1. Throws `incompleteSample` for an odd byte count, before converting anything.
+public struct SampleConverter: Sendable {
+    public private(set) var sampleCount: Int
+    /// Samples where I or Q is 0 or 255, which means the dongle's input was probably overloaded.
+    public private(set) var saturatedCount: Int
+    public init()
+    public mutating func convert(_ bytes: Span<UInt8>) throws(SignalFailure) -> IQBlock
+}
+
+/// Stages 2 to 6. Noncopyable, because a copy would have its own history and drift from the original.
+public struct FMReceiver: ~Copyable {
+    public init(stationOffset: Int, deemphasis: Deemphasis) throws(SignalFailure)
+    public mutating func process(_ block: IQBlock) -> [Float]
+    public var measurements: FMMeasurements { get }
+}
+
+public struct FMMeasurements: Equatable, Sendable {
+    /// Mean power after the channel filter, in dBFS. Nil until 33 channel samples exist.
+    public let channelPower: Float?
+    /// How far the station is from the chosen offset, in Hz: the mean of `d` after the first 33, times 75,000.
+    public let carrierOffset: Float?
+}
+
+public struct SpectrumFrame: Equatable, Sendable {
+    public let firstSample: Int
+    /// 4,096 levels in dBFS, lowest frequency first.
+    public let levels: [Float]
+    public static func frequency(ofBin bin: Int) -> Double
+}
+
+public struct SpectrumAnalyzer: ~Copyable {
+    public init() throws(SignalFailure)
+    public mutating func process(_ block: IQBlock) -> [SpectrumFrame]
+}
+```
+
+Rules:
+
+- A block can be any length, including zero. Splitting a recording differently must not change the result (test T7).
+- `FMReceiver` and `SpectrumAnalyzer` are for one task at a time. Don't mark them `Sendable`. A later live receiver will own them inside an actor.
+- Accumulate measurements in `Double`. Leave out the first 33 channel samples.
+- No force unwraps, `try!`, `@unchecked Sendable` or `nonisolated(unsafe)`. Where vDSP needs a pointer, keep it inside one `withUnsafe…` closure and check every length first.
+
+## 8. The tool
+
+### Decode
+
+Run on Mac, in the repository folder:
+
+```sh
+swift run -c release kirtle-decode decode recording.cu8 --offset 300000 --deemphasis 75 --output station.wav
+```
+
+All three options are required. `--deemphasis` accepts 50 or 75. The output name must end in `.wav`.
+
+1. Check the arguments, then the input, then the output, before processing anything.
+2. Read 480,000 bytes at a time, so memory use doesn't grow with the file. Read only as many bytes as the file held at the start.
+3. Write the WAV with [`AVAudioFile`](https://developer.apple.com/documentation/avfaudio/avaudiofile): 48,000 Hz, one channel, 16-bit integers. Convert samples yourself as `round(clamp(x, −1...1) · 32767)` and count the clamped ones.
+4. Apple documents that `AVAudioFile` overwrites an existing file. So write to a file ending in `.wav` in a new [`itemReplacementDirectory`](https://developer.apple.com/documentation/foundation/filemanager/url(for:in:appropriatefor:create:)) for the output's volume, call [`close()`](https://developer.apple.com/documentation/avfaudio/avaudiofile/close()), then move it into place with `moveItem`. An incomplete file never appears under the final name, and an existing file is never replaced.
+5. Remove the temporary directory on success and on every handled failure.
+
+Print progress to standard error at each 10%, then this report to standard output. The values here are examples:
+
+```
+Read       60.0 s (144,000,000 samples)
+Wrote      station.wav, 60.0 s, 0 samples limited
+Channel    -6.0 dBFS
+Carrier    +12 Hz from the chosen offset
+Overload   0.00% of samples
+Spectrum   strongest at +300,000 Hz, -14.2 dBFS (average of 1,757 frames)
+Speed      25.0x real time
+```
+
+Print a warning, without failing, when:
+
+- more than 0.1% of samples are saturated: "The recording is overloaded. Record it again with less gain."
+- the carrier is more than 10,000 Hz from the offset: "The offset may be wrong, or there may be no station there."
+- the file has an odd number of bytes: "The last sample is incomplete and was left out."
+
+These thresholds are design choices, not standards.
+
+### Generate
+
+```sh
+swift run -c release kirtle-decode generate test.cu8 --seconds 60 --offset 300000
+```
+
+Writes a synthetic recording to try the decoder on, with the same output rules as above. `--seconds` is 1 to 600. The signal is the stereo multiplex in section 10 with amplitude 0.5, no pre-emphasis and no noise. Its left and right channels both play an 800 Hz tone for one second, then 1,200 Hz for the next, repeating, at 0.5. Someone listening to the decoded file should hear two clean alternating tones, with no hiss, clicks or whistle.
+
+### Failures
+
+Every failure prints one line that says what happened and what to do, leaves no output file, and exits with one of these codes:
+
+| Exit code | When |
+|---|---|
+| 0 | Success, with or without warnings |
+| 64 | A wrong or missing argument. Print the usage too |
+| 65 | The input is empty, shorter than one audio sample (100 bytes), longer than 12 hours (207,360,000,000 bytes, which keeps the WAV under its 4 GB limit), or starts with `RIFF` or `RF64` ("This looks like a WAV file. The tool needs raw 8-bit samples.") |
+| 66 | The input is missing, unreadable or not a regular file |
+| 70 | Something the library reports that the checks above should have prevented |
+| 73 | The output already exists, or its folder is missing or not writable |
+| 74 | Reading or writing failed partway, including a file that shrank or a full disk. Include the system's message |
+
+Print only the file name, never the full path, so that a pasted report doesn't reveal someone's folders. Plain English strings in the code are fine here, as in `Sources/ci`: this tool isn't part of the app.
+
+## 9. Speed
+
+1. In a release build on the maintainer's Mac, generate a 60-second recording and decode it three times. Record the middle speed and the Mac's chip.
+2. The budget is **at least 10 times real time**, spectrum included, on one thread. That leaves most of a core free for USB, drawing and sound once the receiver is live. The number is a design budget, not a measured result.
+3. If it misses the budget, stop and report the time spent in each stage. Don't add threads or change the design on your own.
+4. Write the result into a new decision, `docs/adr/0006-signal-processing.md`: Accelerate from Swift, why, and the measured speed.
+
+## 10. Proof that it works
+
+### Where test signals come from
+
+Tests generate every signal in code, from a fixed seed. **Never commit a recording of real radio**, even a short one. A recording of a station contains its programs, which belong to other people. We looked for an openly licensed FM broadcast recording in this format and found none we could confirm.
+
+Once the generated signals pass, the owner may also decode a recording made on their own Mac and listen to it. It stays off GitHub, and passing doesn't depend on it.
+
+`KirtleTestSignals` works in `Double`:
+
+- **FM:** `z[n] = A · e^(j(2π·75000·Σm/2400000 + 2π·offset·n/2400000))`, where `Σm` is the running sum of the modulating signal `m` up to `n`, and `m = 1` means 75 kHz of deviation.
+- **Stereo multiplex** ([S1](#sources), [S2](#sources)): `m = 0.9·(M + S·sin(2π·38000t)) + 0.09·sin(2π·19000t) + 0.03·sin(2π·57000t)`, with `M = (L + R)/2` and `S = (L − R)/2`. The last term stands in for a data signal above the stereo band.
+- **Noise:** Gaussian and independent on I and Q, from a seeded generator.
+- **Bytes:** `round(127.5·x + 127.5)`, limited to 0...255.
+
+### Tests
+
+Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,000 Hz, a 1,000 Hz tone at `m = 0.9`, de-emphasis off, converted to bytes, with the first 2,400 audio samples ignored. Fit a sine of the known frequency plus a constant by least squares. **Level** is the fitted amplitude, and **SINAD** is the tone's power over the power of everything left after the fit.
+
+| # | Test | Pass | Model |
+|---|---|---|---|
+| T1 | All 256 byte values convert | Exact formula within 1e-6 | |
+| T2 | Both filters' response, summed directly from the taps at 1,000 or more frequencies | The table in section 5. Symmetric. Sum is 1 within 1e-6 | −80.1 and −79.3 dB |
+| T3 | Level at 1,000, 10,000 and 15,000 Hz, at offsets 0, +300,000, −250,000 and +1,000,000 | 0.9 within 0.1 dB. SINAD at least 70 dB | At most 0.06 dB off. 77.8 dB or better |
+| T4 | Steady deviation of +10,000 Hz, then −10,000 Hz | Audio +0.13333 and −0.13333, within 0.0005. `carrierOffset` within 10 Hz | 0.13333 |
+| T5 | De-emphasis 50 and 75 at 400, 1,000, 5,000, 10,000 and 15,000 Hz, `m = 0.3` | Within 0.25 dB of `−10·log10(1 + (2πfτ)²)` | At most 0.17 dB off |
+| T6 | Stereo multiplex, tone of 0.9 on the left only | Level 0.405 within 0.1 dB. SINAD at least 60 dB | 0.405 and 71.2 dB |
+| T7 | The same bytes in one block, in blocks of 2, of 9,998 and of random even sizes | Same count. Every audio sample and measurement within 1e-5, and spectrum level within 0.01 dB where above −100 dB | |
+| T8 | Stereo multiplex with `L = −R`, 3,000 Hz at 0.9 | Audio at most −70 dB RMS relative to 1.0 | −80.7 dB |
+| T9 | A second station 200,000 Hz away and 20 dB stronger, amplitudes 0.05 and 0.5, its tone 2,500 Hz | Level 0.9 within 0.1 dB. SINAD at least 50 dB | 55.3 dB |
+| T10 | Noise 20 and 30 dB below the carrier in 200 kHz, amplitude 0.25 | SINAD within 1 dB of theory, below | 44.7 and 54.7 dB. Theory 44.7 and 54.7 |
+| T11 | An unmodulated carrier, from the first sample | No audio sample above 0.001, so no click at the start | 0.00008 or less |
+| T12 | Every byte 127, and an empty block | Finite output everywhere. Offset 0 gives silence | |
+| T13 | Block lengths of 0, 1, 49, 50, 51 and 99 samples | `n / 50` audio samples, rounded down | |
+| T14 | Spectrum of a tone of amplitude 0.5 at bin 2,560, given as floats | Peak in bin 2,560 at −6.02 dB within 0.05, neighbors 6.02 dB lower within 0.05, `frequency(ofBin: 2560)` is +300,000 | −6.00, and 6.02 lower |
+| T15 | Spectrum of noise of standard deviation 0.1 on I and Q | Mean power −51.35 dB within 0.2 | −51.37 |
+| T16 | Spectrum of all-zero floats | Every level −200 dB | |
+| T17 | Offsets 1,100,001 and −1,100,001, and an odd byte count | The matching `SignalFailure`. ±1,100,000 is accepted | |
+| T18 | The tool: a round trip through real files, reopened with `AVAudioFile` | 48,000 Hz, mono, 16-bit, right length, expected tone | |
+| T19 | The tool: every row of the failure table that a test can cause | Right code and message. No output or temporary file left. An existing output is unchanged | |
+
+For T10, theory comes from the standard result that noise after FM demodulation rises with the square of frequency ([S6](#sources)). With carrier-to-noise ratio `R` as a plain ratio in 200 kHz, and `H` the audio filter's response:
+
+```
+signal = (0.9 · 75000)² / 2
+noise  = ∫ f² · |H(f)|² df / (R · 200000)   for f from 0 to 24,000 Hz
+SINAD  = 10·log10(signal / noise)
+```
+
+The **Model** column comes from a separate throwaway model of this page's formulas, in another language and in double precision. It isn't in the repository. It shows that the limits can be met. The Swift prototype in section 2 agreed with it on the checks it covered: parts of T3 to T5, T7, T11 and T14. The Swift code you write must still prove itself. If a test fails, find the cause. Never loosen a limit without the owner's approval.
+
+### One new CI rule
+
+Tracked files must not include recordings. In `Sources/ci`, reject any path that ends in `cu8`, `cs8`, `cs16`, `cf32`, `iq`, `sigmf`, `sigmf-data`, `wav`, `caf`, `aif`, `aiff`, `mp3`, `m4a` or `flac`, in any letter case. `checkPolicy()` skips files that aren't text before it calls `Policy.violations`, so check the path before that. Test the rule, and add those endings to `.gitignore`.
+
+## 11. Security and privacy
+
+- Treat a recording as untrusted. Sizes are checked before use, index arithmetic can't overflow within the 12-hour limit, and no byte value can cause a crash.
+- Nothing is sent, logged or stored except the file the person names. No entitlement, dependency or permission changes.
+- The report contains measurements and a file name, never a path.
+
+## 12. Order of work
+
+Write the failing tests first at each step, and run `swift run ci` at the end of each.
+
+1. The targets, the CI rule and `KirtleTestSignals`, tested by checking the FM formula against a hand-computed case.
+2. Conversion, filters and shift: T1, T2.
+3. Demodulation, de-emphasis and the receiver: T3 to T13 and T17, leaving out T7's spectrum part.
+4. The spectrum: T14 to T16 and the rest of T7.
+5. The tool: T18, T19.
+6. Measure speed, then write decision 6.
+7. Update `README.md` (what works), `AGENTS.md` (where things are), `docs/RUNBOOK.md` (how to use the tool), `SECURITY.md` (recordings are untrusted) and `CHANGELOG.md`.
+
+## 13. Done when
+
+- [ ] Every test above passes, and `swift run ci` ends with `All checks passed.`
+- [ ] The measured speed meets the budget, or the owner has decided what to do.
+- [ ] The owner has listened to a decoded `generate` file and heard two clean tones.
+- [ ] The documents in step 7 match the code.
+- [ ] The pull request says what wasn't tested. A real recording is the likely one.
+
+## Sources
+
+Checked on 2026-12-30 unless a row says otherwise.
+
+| | Source | Used for |
+|---|---|---|
+| S1 | [ITU-R BS.450-4](https://www.itu.int/rec/R-REC-BS.450-4-201910-I/en) (2019), sections 1 and 2.2 | 75 kHz deviation, 50 and 75 µs, stereo multiplex |
+| S2 | [47 CFR 73.310](https://www.law.cornell.edu/cfr/text/47/73.310) and [73.322](https://www.law.cornell.edu/cfr/text/47/73.322) | 100% modulation is 75 kHz, audio from 50 to 15,000 Hz, pilot at 19 kHz |
+| S3 | Apple's pages linked above, and [What's new in Swift](https://developer.apple.com/videos/play/wwdc2026/262/) from WWDC 2026 | The calls to use. We found no WWDC 2026 session whose title names Accelerate or audio, in a listing we could read only in part |
+| S4 | [SigMF specification](https://github.com/sigmf/SigMF/blob/sigmf-v1.x/sigmf-spec.md) | The name and layout of `cu8` |
+| S5 | [About RTL-SDR](https://www.rtl-sdr.com/about-rtl-sdr/) and a description of [raw sample formats](https://www.sdrstore.eu/iq-samples-explained-iq-data-recording-formats-file-size/) | Sample rates, and that raw RTL-SDR samples are unsigned 8-bit |
+| S6 | S. Haykin, *Communication Systems*, the chapter on noise in FM | T10. Not reopened. The model agrees with the formula |
+| S7 | A. Oppenheim and R. Schafer, *Discrete-Time Signal Processing*, on the Kaiser window and the bilinear transform | Stages 3, 5 and 6. Not reopened. The model agrees with the results |
+| S8 | P. Welch, "The use of fast Fourier transform for the estimation of power spectra" (1967) | Averaging in section 6. Not reopened |

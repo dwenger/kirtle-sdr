@@ -11,3 +11,4 @@ This project follows [semantic versioning](https://semver.org).
 - Checks written in Swift, run with `swift run ci`.
 - Protection for the main branch, version tags and releases, with GitHub Actions turned off.
 - User guide, runbook, security notes, decisions and rules for contributors.
+- A spec for turning a recording into FM audio and spectrum data.

@@ -60,6 +60,7 @@ The headers in the SDK are often more complete than the website, Accessory Acces
 | `Sources/KirtleUI` | State, views and text |
 | `Sources/ci` | Every CI check |
 | `docs/` | User guide, runbook and decisions |
+| `docs/specs` | Work that is ready to build. Follow the spec exactly, and stop if it is wrong or unclear |
 
 ## Commits
 

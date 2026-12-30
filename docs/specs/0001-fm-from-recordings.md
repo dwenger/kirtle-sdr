@@ -38,7 +38,8 @@ A throwaway prototype of sections 4 to 6, spectrum included, ran about 40 times 
 |---|---|
 | `Sources/KirtleDSP` | The library. Imports Accelerate only. No files, printing, clock or global state |
 | `Sources/KirtleTestSignals` | Generates test recordings. Imports nothing but Foundation. Doesn't depend on `KirtleDSP`, so that the two can't share a mistake |
-| `Sources/kirtle-decode` | The tool. Depends on both |
+| `Sources/KirtleDecode` | Everything the tool does, as a library that tests can import. Depends on the two above. Has its own `Localizable.xcstrings`, declared as a resource like the one in `KirtleUI` |
+| `Sources/kirtle-decode` | The executable. Only passes the arguments to `KirtleDecode` and exits with the code it returns. Shows no text of its own |
 | `Tests/KirtleDSPTests`, `Tests/KirtleDecodeTests` | Swift Testing |
 
 Give each target the `strict` settings in `Package.swift`. Add no product: the app doesn't use these yet. Don't make `KirtleUI` or `KirtleUSB` depend on them.
@@ -81,7 +82,7 @@ sinc(u) = sin(πu) / (πu), and sinc(0) = 1
 I0(v) = Σ ((v/2)^i / i!)²  for i = 0, 1, 2, … until a term is below 1e-17 of the sum
 ```
 
-Then divide every `h[n]` by their sum, so that the gain at 0 Hz is exactly 1.
+Then divide every `h[n]` by their sum, so that the gain at 0 Hz is 1. Converting the results to `Float` rounds them a little, and test T2 sets the tolerance.
 
 | | Channel filter | Audio filter |
 |---|---|---|
@@ -230,9 +231,9 @@ All three options are required. `--deemphasis` accepts 50 or 75. The output name
    `close()` reports no error, so check the file before it is published. Open it again with `AVAudioFile` and confirm the sample rate, channel count, 16-bit format and expected number of frames. Then read it to the end in blocks and confirm that every frame arrives. If anything differs, fail with exit code 74.
 5. Publish with one call to `renamex_np` and the `RENAME_EXCL` flag, documented in the `rename(2)` manual page. It moves the file in one step and fails with `EEXIST` if the name is taken, even if another program took it a moment ago. So an incomplete file never appears under the final name, and an existing file is never replaced. Don't use `moveItem`. The check in step 1 only saves the person from waiting for a result that can't be saved. If the disk doesn't support the flag (`ENOTSUP`), fail with exit code 73 and suggest saving to another disk. Never fall back to a plain rename.
 6. A successful publish is the point of no return: the output is complete and stays, whatever happens next.
-7. Remove the temporary directory on success and on every handled failure. If removing it fails, add the warning "A temporary folder could not be removed." The exit code stays what it already was, 0 after a successful publish. If the person interrupts the tool, the folder may be left behind, but nothing appears under the final name.
+7. Remove the temporary directory on success and on every handled failure. If removing it fails, add the warning "A temporary folder could not be removed." The exit code stays what it already was, 0 after a successful publish. If the person interrupts the tool, the folder may be left behind. An interruption before the publish leaves nothing under the final name, and one after it leaves the complete output.
 
-Print progress to standard error at each 10% of the input, then this report to standard output, formatted the same in every locale. The values here are examples:
+Print progress to standard error as ten lines, `10%` to `100%`, each once and in order. A small file can pass several of them in one read, so print every one it passes. After the publish, print this report to standard output. Use the same number format whatever the Mac's region, with a point for decimals and a comma for thousands. The values here are examples:
 
 ```
 Read       60.0 s (144,000,000 samples)
@@ -276,12 +277,12 @@ Writes a synthetic recording to try the decoder on, as raw `cu8` bytes. The outp
 
 ### Failures
 
-Every failure prints one line that says what happened and what to do, leaves no output file, and exits with one of these codes:
+Every failure prints one line to standard error that says what happened and what to do, leaves no output file, and exits with one of these codes. Warnings go to standard error too.
 
 | Exit code | When |
 |---|---|
 | 0 | Success, with or without warnings |
-| 64 | A wrong or missing argument. Print the usage too |
+| 64 | A wrong or missing argument. After the one line, also print the usage |
 | 65 | The input is empty, shorter than one audio sample (100 bytes), longer than 12 hours (207,360,000,000 bytes, which keeps the WAV under its 4 GB limit), or starts with `RIFF` or `RF64` ("This looks like a WAV file. The tool needs raw 8-bit samples.") |
 | 66 | The input is missing, unreadable or not a regular file |
 | 70 | Something the library reports that the checks above should have prevented |
@@ -293,7 +294,7 @@ Never print a full path or a folder name, so that a pasted report doesn't reveal
 - Show only the last part of a file's name. Replace control characters, including line breaks, with `?`, so that each message stays on one line.
 - Describe a system error with `strerror` for an `errno` value, or with only the domain and code of an `NSError`. Never print `localizedDescription`, `userInfo` or an interpolated error, because those can contain a path.
 
-Plain English strings in the code are fine here, as in `Sources/ci`: this tool isn't part of the app.
+Text people read goes in the tool's own `Localizable.xcstrings`, as `AGENTS.md` requires, in English only. Use the symbols that the build generates from it, as `KirtleUI` does, with `String(localized:)`. This is why the tool's code is in a library: in Swift 6.4.4, a test target can't build against an executable that uses those symbols. Format numbers first, then insert them into the text as strings, so that the region can't change them.
 
 ## 9. Speed
 
@@ -338,11 +339,11 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T11 | An unmodulated carrier, from the first sample | No audio sample above 0.001, so no click at the start | 0.00008 or less |
 | T12 | Every byte 127 at offset 0, all-zero floats, and an empty block | Finite output everywhere. The first two give audio of at most 1e-6. All-zero floats give a `channelPower` of −200 and a nil `carrierOffset` | |
 | T13 | Whole inputs of 0, 1, 49, 50, 51, 99, 339 and 340 samples | `n / 50` audio samples, rounded down. Measurements are nil up to 339 and present at 340 | |
-| T14 | Spectrum of a tone of amplitude 0.5 at bin 2,560, given as floats | Peak in bin 2,560 at −6.02 dB within 0.05, neighbors 6.02 dB lower within 0.05, `frequency(ofBin: 2560)` is +300,000 | −6.02, and 6.02 lower |
+| T14 | Spectrum of a tone of amplitude 0.5 at bin 2,560, given as floats | Peak in bin 2,560 at −6.02 dB within 0.05, neighbors 6.02 dB lower within 0.05, `frequency(ofBin: 2560)` is +300,000. Then one frame with that tone only in the first of its 20 transforms and zeros in the rest, and again only in the last: peak −19.03 dB within 0.05 | −6.02, and 6.02 lower. −19.03 by arithmetic |
 | T15 | Spectrum of noise of standard deviation 0.1 on I and Q | Mean power −51.35 dB within 0.2 | −51.37 |
 | T16 | Spectrum of all-zero floats, with inputs of 81,919, 81,920 and 245,760 samples | 0, 1 and 3 frames. `firstSample` is 0, 81,920 and 163,840. Every level −200 dB | |
 | T17 | Offsets 1,100,001 and −1,100,001, and an odd byte count | The matching `SignalFailure`. ±1,100,000 is accepted | |
-| T18 | The tool: a round trip through real files, reopened with `AVAudioFile` | 48,000 Hz, mono, 16-bit, right length, expected tone | |
+| T18 | The tool: a round trip through real files, reopened with `AVAudioFile` | 48,000 Hz, mono, 16-bit, right length, expected tone. The ten progress lines in order on standard error, and the report on standard output. The report's numbers are the same under `en_US` and `de_DE`, leaving out the speed | |
 | T19 | Conversion to 16 bits of −1.5, −1, −0.5, 0, 0.5, 1 and 1.5 | −32767, −32767, −16384, 0, 16384, 32767 and 32767, with 2 samples limited | |
 | T20 | The tool: inputs of 100, 660, 680, 163,838 and 163,840 bytes | Exit code 0. Channel is measured from 680 bytes, Spectrum from 163,840 | |
 | T21 | The report's spectrum average, over two frames where one bin is at 0 and −20 dB, and over a tie | −2.97 dB within 0.01. The lower frequency wins the tie | |
@@ -353,10 +354,10 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T26 | The tool: every row of the failure table that a test can cause, including a pipe as input | Right code and message, without waiting. No output or temporary file left. An existing output is unchanged | |
 | T27 | Failures inside a folder with a distinctive name, one of them with a line break in the file name | The folder's name appears in neither output stream. Each message is one line | |
 | T28 | Measurements over a change: 0.3 seconds of amplitude 0.5 at +10,000 Hz, then 0.2 seconds of amplitude 0.25 at −4,000 Hz, with continuous phase. Read them after the first part and after both. Repeat with blocks of 100,001 samples | First −6.02 dBFS and +10,000 Hz, then −7.57 dBFS and +4,400 Hz, within 0.05 dB and 20 Hz | −6.02 and 10,000.0, then −7.57 and 4,400.3 |
-| T29 | An input of about 0.1 seconds, with an odd size, delivered in reads of 1, 3, 99 and random odd sizes, so that the header and samples are split | The same audio, report and warnings as a normal decode, apart from the speed | |
+| T29 | An input of about 0.1 seconds, with an odd size, delivered in reads of 1, 3, 99 and random odd sizes, so that the header and samples are split | The converter receives exactly the original bytes in order, always in whole samples, and only the final odd byte is left out. The sample counts, warnings and exit code are identical. Audio differs by at most 1 step of the 16-bit scale, and measurements by at most T7's tolerances | |
 | T30 | The temporary WAV cut short after `close()` and before the check | Exit code 74. No output file | |
 
-T21 to T25, T29 and T30 need the tool's steps to be separate internal functions, with internal hooks that tests can set for reading, for the moments before checking and before publishing, and for removing the temporary directory.
+T18, T21 to T25, T29 and T30 need the tool's steps to be separate internal functions, with internal hooks that tests can set for reading, for the region, for the moments before checking and before publishing, and for removing the temporary directory.
 
 For T10, theory comes from the standard result that noise after FM demodulation rises with the square of frequency ([S6](#sources)). With carrier-to-noise ratio `R` as a plain ratio in 200 kHz, and `H` the audio filter's response:
 
@@ -375,7 +376,7 @@ Tracked files must not include recordings. In `Sources/ci`, reject any path that
 ## 11. Security and privacy
 
 - Treat a recording as untrusted. Sizes are checked before use, index arithmetic can't overflow within the 12-hour limit, and no byte value can cause a crash.
-- Nothing is sent, logged or stored except the file the person names. No entitlement, dependency or permission changes.
+- Nothing is sent, logged or stored except the file the person names and the temporary folder it is built in. No entitlement, dependency or permission changes.
 - The report contains measurements and a file name, never a path.
 
 ## 12. Order of work

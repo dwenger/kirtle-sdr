@@ -1,6 +1,6 @@
 # Spec 2. Live FM from Airspy radios
 
-**Status:** ready to build.
+**Status:** reviewed, ready to build.
 
 Make the app receive broadcast FM, live and out loud, from an Airspy Mini, an Airspy R2 or an Airspy HF+ Discovery.
 
@@ -16,7 +16,7 @@ Read [AGENTS.md](../../AGENTS.md) first. Everything about the radios that you ne
 | Broadcast FM from 76.0 to 108.0 MHz, mono | Other bands and modes, such as shortwave and AM, stereo, RDS |
 | One sample rate per radio, chosen by the app | The wider rates. They only matter once there is a spectrum to look at |
 | Station, region, gain, Listen and Stop, signal level, lost samples | Spectrum display, scanning, saved stations, recording |
-| Keeping the bias tee off | Turning it on |
+| Never turning on a bias tee | Any control for it |
 
 What was left out on purpose, and why it is safe to:
 
@@ -29,8 +29,8 @@ What was left out on purpose, and why it is safe to:
 ## 2. Safety rules
 
 1. **The app can't express a dangerous command.** `KirtleUSB` has one internal enum per radio family that lists every vendor request the app may send. It is the only way to send one. It has no case for anything else, and in particular none that erases or writes flash, writes configuration, or writes a clock chip, tuner register or arbitrary pin. No function takes a raw request number from outside that enum. Test A1 pins the list.
-2. **Never send a vendor request to a radio that isn't one of these three.** The V4 gets none.
-3. **The bias tee stays off.** The app sends "off" when it opens a radio, because another program may have left it on. It has no way to send "on".
+2. **Never send a vendor request to a radio that isn't one of these three.** The V4 gets none. The one exception is the request that reads an HF+ board number, because it is the only way to tell a Discovery from its relatives. It goes first, and only to the HF+ USB identity. A board that isn't a Discovery gets nothing else.
+3. **The app never turns on a bias tee.** For the Mini and R2 it sends "off" when it opens the radio, because another program may have left it on, and it has no way to send "on". For the HF+ it sends no bias tee request at all: the maker's code doesn't say what its values mean, so even 0 could be wrong. The user guide says that the app can't tell whether another program left it on.
 4. **Treat everything a radio sends as untrusted.** Check every length and count before use. Never crash, and never allocate from an unchecked number.
 5. Don't read, show or log a serial number. The HF+ reply in section 4 contains one next to the board number: take the first four bytes and drop the rest at once.
 6. No new entitlement, network access or stored data. Playing sound needs no entitlement.
@@ -98,8 +98,6 @@ All are vendor requests to the device (`bmRequestType` `0xC0` to read, `0x40` to
 | Attenuation off | write | 12 | 0 | 0 | none |
 | HF preamplifier off | write | 13 | 0 | 0 | none |
 | Tuning error | read | 16 | 0 | 0 | 4 bytes, below |
-| Number of bias tees | read | 20 | 0 | 0 | 4 bytes |
-| Bias tee off | write | 22 | 0 | 0 | none |
 
 *Tuning error:* byte 0 is a shift `s`. Bytes 1 to 3 are a signed 24-bit number `d`, byte 1 lowest. The error is `d · 1000 / 2^s` Hz. Refuse a shift above 30.
 
@@ -113,10 +111,9 @@ Mini and R2:
 3. Use **3,000,000** if it is listed, otherwise **2,500,000**. If neither is, the radio isn't supported.
 
 HF+:
-1. Receiver off.
-2. Read the board number. Only 2, the Discovery, is supported.
-3. Read the number of bias tees. If it is from 1 to 16, send "off". If the read fails with a USB error, assume an older firmware without the request and carry on. Refuse any other nonzero number.
-4. Read the number of rates. Refuse 0 or more than 32. Read the list. It must contain **768,000**. If it doesn't, the radio isn't supported.
+1. Read the board number. Only 2, the Discovery, is supported. Send nothing more to any other.
+2. Receiver off.
+3. Read the number of rates. Refuse 0 or more than 32. Read the list. It must contain **768,000**. If it doesn't, the radio isn't supported.
 
 The rates are the maker's names for complex samples per second. The Mini and R2 actually send twice as many real samples.
 
@@ -139,7 +136,13 @@ If any step fails partway, do the stopping steps, then report the first failure.
 
 ### Stopping
 
-Receiver off, abort the pipe, wait for all transfers to finish, then end the stream. If "receiver off" fails because the radio is gone, carry on with the rest. Stop on a normal stop, a failure, a detach, and when the app closes the radio. Stopping twice is harmless.
+1. Enter a stopping state first. From here on, ignore silence, submit nothing, and treat the error that ends each transfer as expected.
+2. Receiver off. If it fails, remember that and carry on.
+3. Abort the pipe with the asynchronous option, and suspend until every submitted transfer has completed. Never block the queue that delivers completions, and never call abort or destroy from a completion handler.
+4. End the stream.
+5. If the abort fails, or transfers are still out after 2 seconds, destroy the interface outside any completion handler. Each buffer stays allocated until its own completion has arrived, or until the interface is destroyed. The radio must then be opened again before it can be used.
+
+`stop()` throws the first failure, after doing all of the above. A radio that was unplugged isn't a failure to stop. Stopping twice is harmless, and a second stop waits for the first. Stop on a normal stop, a failure, a detach, and when the app closes the radio. Keep the opened device for as long as the connection lives, not only its interface.
 
 ### Gain on the Mini and R2
 
@@ -162,11 +165,13 @@ Keep 16 transfers submitted at once, each into its own reused buffer from `ioDat
 | Bytes per transfer | 262,144 | 19,968 |
 | One sample | 2 bytes, unsigned, 0 to 4,095, middle 2,048 | 4 bytes: imaginary, then real, each signed 16-bit |
 
-When a transfer completes with every byte, copy it out, submit the buffer again, and pass the copy on. Any error or a short transfer ends the stream with a failure.
+When a transfer completes with every byte, copy it out, submit the buffer again, and pass the copy on. While running, any error or a short transfer ends the stream with a failure. Count each successful submission, and count it back exactly once when it completes. A submission that fails was never out.
 
 The stream holds at most 32 blocks for the Mini and R2, and 64 for the HF+. When it is full, drop the newest block and count it. The next block delivered carries the number lost before it. The completion handler must never wait for the consumer.
 
-If no block arrives for 2 seconds while the radio should be sending, fail: "The radio stopped sending."
+A block lost at the very end has no next block to carry it, so also keep a total for the session.
+
+If no transfer completes for 2 seconds while the radio should be sending, fail. A completed transfer counts even if its block was dropped. The message: "The radio stopped sending."
 
 ## 5. Signal processing
 
@@ -213,13 +218,16 @@ The audio rates differ on purpose. The Mac's audio system converts them to whate
 ## 6. Playing
 
 - `AVAudioEngine` with one `AVAudioPlayerNode`, one channel, `Float`, at the receiver's audio rate. Limit samples to ±1 first. Put it behind an internal protocol so that tests need no sound hardware.
-- Schedule each block of audio as it is made. Start the player once 200 ms is waiting.
-- **Too little:** if everything scheduled has played, pause, and start again once 200 ms is waiting.
-- **Too much:** if more than 500 ms is waiting, drop the new block.
-- When the output device changes, the engine stops and posts `AVAudioEngineConfigurationChange`. Restart it with the same rule of 200 ms. If it can't restart, fail.
+- **Waiting** audio is the number of frames scheduled but not yet rendered. Count it down with the `.dataRendered` callback.
+- Schedule each block of audio as it is made. Start the player once at least 200 ms is waiting.
+- **Too little:** when nothing is waiting, pause, and start again once 200 ms is waiting.
+- **Too much:** if a new block would take it above 500 ms, drop that block. It counts as lost sound.
+- When the output device's format changes, the engine stops and posts `AVAudioEngineConfigurationChange`. Restart it from outside the notification handler: stop the player, set the count to zero, ignore callbacks from before, and apply the 200 ms rule. If it can't restart, fail.
+- Never stop the player or destroy the engine from one of their own callbacks. Apple warns that it can deadlock.
+- **Stopping** means silence at once. Stop the player, which discards what it holds, throw away blocks still in the stream, and wait for the processing task to end. The next start gets a new converter, receiver and count.
 - Hold a `ProcessInfo` activity while playing, so the Mac doesn't slow the app down or go to sleep on its own. End it on every exit.
 
-Processing runs in one task off the main actor, which owns the converter and receiver. Twice a second it sends the main actor a status: signal level, saturated share, lost blocks.
+Processing runs in one task off the main actor, which owns the converter and receiver. Twice a second it sends the main actor a status: signal level, saturated share, and lost sound, which covers both radio blocks and dropped audio.
 
 ## 7. Interface between the parts
 
@@ -243,15 +251,20 @@ public protocol Radio: Sendable {
     var gainRange: ClosedRange<Int>? { get }
     func start(station: Int, gain: Int?) async throws(USBFailure) -> RadioStream
     func setGain(_ gain: Int) async throws(USBFailure)
-    func stop() async
+    func stop() async throws(USBFailure)
 }
 ```
 
 `Dongle` gains `radio: (any Radio)?`, which is nil for the V4. Two dongles are equal when their `id` and `name` are.
 
-Inside `KirtleUSB`, the drivers use a small internal protocol for the USB link: read, write, clear the halt, start and stop bulk transfers. The real one lives in `DongleConnection` on its own queue. Tests supply a scripted one.
+Inside `KirtleUSB`, the drivers use a small internal protocol for the USB link: read, write, clear the halt, submit one transfer with its completion, abort, destroy. The real one lives in `DongleConnection` on its own queue and does nothing more than call Apple's framework. All the bookkeeping for transfers, buffers, silence and stopping sits above it in production code, so the tests exercise it with a scripted link.
 
-Starting, stopping and changing the station can overlap when someone clicks quickly. Finish one before beginning the next, and let the last request win. A stop always takes effect.
+**Order.** Starting, stopping, and changing the station, region or gain can overlap when someone clicks quickly.
+
+- Finish one before beginning the next, and let the last request win. A stop always takes effect.
+- Each listening session has its own identity, which ends at once on a stop, a replacement or a detach. Ignore any result, failure or status from a session that has ended.
+- A detach wins over any failure of the same attachment. Report the detach before closing the connection, not after as now.
+- **Try Again** after a failure while listening goes back to the ready screen with the same connection, unless stopping left the radio unusable. When it must be opened again, wait until the old listener has closed it. Apple's close call ends every connection this app has to the radio, so an old close could otherwise break the new one.
 
 `USBFailure.Step` gains cases for a failed command, an unsupported radio, a failed start and a radio that stopped sending. `detail` says which command, in words, and the system's code if there is one.
 
@@ -290,25 +303,25 @@ Swift Testing, no hardware, signals generated in code as in spec 1. Write each t
 
 | # | Test | Pass |
 |---|---|---|
-| A1 | Every case of both request enums, turned into its request number, direction, value and index | Exactly the tables in section 4 and nothing more. For the Mini and R2, never 2 to 8, 19, 20, 22 to 24 or 27, and 21 only with value 0 and index 45. For the HF+, never 5, 6, 8, 17 or 18, and 22 only with value 0 |
+| A1 | Every case of both request enums, turned into its request number, direction, value and index | Exactly the tables in section 4 and nothing more. For the Mini and R2, never 2 to 8, 19, 20, 22 to 24 or 27, and 21 only with value 0 and index 45. For the HF+, never 5, 6, 8, 11, 17, 18 or 20 to 22 |
 | A2 | Opening each radio against a scripted link | The exact sequence in section 4. No "receiver on" |
 | A3 | Rate lists: Mini `[6000000, 3000000]`, R2 `[10000000, 2500000]`, a list with both 3,000,000 and 2,500,000, HF+ `[912000, 768000, 384000]`, and lists without a usable rate | The right rate, and its position in the list rather than its value. The last ones fail as unsupported |
 | A4 | Counts of 0, 33 and 4,294,967,295, and each read returning 0 bytes and one too few | A failure that names the step. No read larger than 128 bytes |
-| A5 | HF+ board numbers 0, 1, 2, 3 and 255. Bias tee counts 0, 1, 16 and 17, and a USB error for that read | Only 2 is accepted. "Off" is sent for 1 and 16. 17 fails. The error is tolerated |
+| A5 | HF+ board numbers 0, 1, 2, 3 and 255 | Only 2 is accepted. For the others, the whole history is that one read |
 | A6 | Starting each radio, and each step failing in turn | The exact sequence. After a failure: the first failure is reported, "receiver off" was sent, and no transfer is left |
 | A7 | Frequencies 76,000,000, 98,500,000 and 107,950,000 Hz | The right four bytes for each radio |
 | A8 | Tuning errors of 0, a positive one, a negative one, shift 30, shift 31, and one that puts the station out of range | The right offset, or a failure for the last two |
 | A9 | Gain 0, 10 and 21, and −1 and 22 | The table's values in the right order. The last two are refused |
-| A10 | The stream: full, a consumer that stops reading, a short transfer, a USB error, silence for 2 seconds, stopped twice, the radio unplugged | The rules in section 4. The losses add up. Every transfer has finished before the stop returns. Use an injected clock |
+| A10 | The transfers, with each submission and completion scripted one by one: a full stream, a consumer that stops reading for over 2 seconds, a short transfer, a USB error, silence for 2 seconds, each of the first 16 submissions failing, completions that arrive after stopping began, two stops at once, the radio unplugged, "receiver off" failing, abort failing, and completions that never come | The rules in section 4. The losses add up to the session's total. A slow consumer isn't reported as silence. No buffer is submitted again before it completes, and none after stopping began. A stop returns within its time limit in every case, with the first failure. Use an injected clock |
 | A11 | Conversion of every value from 0 to 4,095 and of 4,096. For the HF+, the limits, zero, and a sample whose halves differ | Exact within 1e-6. 4,096 throws. Real and imaginary aren't swapped |
-| A12 | Both filters at each rate, as in spec 1's T2 | The table in section 5 |
+| A12 | Both filters at each rate, as in spec 1's T2, but from 0 to half of that filter's own input rate, with the fine steps around its own edges | The table in section 5 |
 | A13 | A 1,000 Hz tone at `m = 0.9` through the receiver at each new rate, at that radio's offset, amplitude 0.5, quantized as the radio would. For the Mini and R2, make a real signal at one quarter of the doubled rate, **with the spectrum inverted**, as the radio sends it | Level 0.9 within 0.1 dB. SINAD at least 60 dB. `channelPower` −6.02 dBFS within 0.1. A steady deviation of +10,000 Hz reads +10,000 within 20 |
 | A14 | De-emphasis 50 and 75 at 1,000 and 10,000 Hz at each new rate | Within 0.25 dB of spec 1's formula |
-| A15 | Different ways of splitting the input at each new rate, and `takeMeasurements()` between blocks | The audio is the same within 1e-5 |
+| A15 | Different ways of splitting the input at each new rate, and `takeMeasurements()` between blocks. Then two parts with different power and deviation, taken separately, and a third take straight after | The audio is the same within 1e-5. Each part has its own values, within 0.05 dB and 20 Hz. The third is empty. Startup isn't repeated |
 | A16 | A strong center spike on the HF+: a constant of 0.3 added to the tone of A13 | A13's level and SINAD still hold |
 | A17 | A scripted radio of each family through the driver, the receiver and a test audio output | The tone, at the right rate and level. Status arrives. A lost block is reported |
-| A18 | The audio rules in section 6, with a test clock and output | Starts at 200 ms, waits again when empty, drops above 500 ms, restarts after a change of device |
-| A19 | The model: listen, stop, change station, change gain, quick repeated clicks, detach while starting and while playing, a failure while playing, then Try Again | The right state each time. The last request wins. Never two streams at once |
+| A18 | The audio rules in section 6, with a scripted player: just below, at and above both limits, callbacks that arrive late from before a restart or a stop, a restart that fails, and a stop with audio waiting in the stream and the player | The rules in section 6. Nothing plays after the stop |
+| A19 | The model: listen, stop, change station, change gain, quick repeated clicks, detach while starting and while playing, a failure while playing, then Try Again. The test decides the order in which suspended work finishes, including an old start, failure or status arriving after a newer request, a transfer error just before a detach, and an old close delayed until after Try Again | The right state each time. The last request wins. Never two streams at once. An old close never ends a new connection |
 | A20 | Station text: `98.5`, `98,5` in a German region, `98.55`, `98.52`, `75.95`, `108.05`, empty and letters | The first three are accepted. The rest say what is allowed |
 | A21 | The V4 | Opens as before. No vendor request is sent. No Listen button |
 | A22 | The policy: an email address in the acknowledgements file, and in another file called `Acknowledgements.txt` | Allowed, then refused |

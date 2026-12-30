@@ -1,0 +1,57 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import Foundation
+
+/// The repository rules that a compiler cannot check. AGENTS.md explains each one.
+enum Policy {
+    static let usbLayer = "Sources/KirtleUSB/"
+    static let entitlementsPath = "App/KirtleSDR/KirtleSDR.entitlements"
+    /// Languages other than Swift and Metal, by file extension.
+    static let otherLanguages: Set<String> = [
+        "c", "cc", "cpp", "cxx", "h", "hpp", "m", "mm", "s", "py", "rb", "pl", "sh", "zsh", "bash", "js", "ts", "go", "rs",
+    ]
+
+    /// Returns one message for each rule that a tracked text file breaks.
+    static func violations(path: String, contents: String) -> [String] {
+        var found: [String] = []
+        let ext = (path as NSString).pathExtension.lowercased()
+
+        if otherLanguages.contains(ext) { found.append("code must be Swift or Metal") }
+        if ext == "swift" {
+            if path != "Package.swift", !contents.hasPrefix("// This Source Code Form is subject to the terms of the Mozilla") {
+                found.append("missing the MPL 2.0 notice")
+            }
+            if contents.contains(/^\s*(?:@\w+\s+)*(?:\w+\s+)?import\s+(?:\w+\s+)?IOKit\.usb/.anchorsMatchLineEndings()) { found.append("the older USB library is not allowed") }
+            if !path.hasPrefix(usbLayer), contents.contains(/^\s*(?:@\w+\s+)*(?:\w+\s+)?import\s+(?:\w+\s+)?(?:AccessoryAccess|IOKit|IOUSBHost)\b/.anchorsMatchLineEndings()) {
+                found.append("USB frameworks belong in \(usbLayer) only")
+            }
+        }
+        if ext == "pbxproj" || ext == "xcconfig", contents.contains(/DEVELOPMENT_TEAM\s*=\s*"?[A-Z0-9]{10}/) {
+            found.append("the signing team belongs in App/Local.xcconfig, which is not tracked")
+        }
+        if contents.contains(/\/Users\/[A-Za-z0-9]/) { found.append("contains a path from someone's Mac") }
+        for match in contents.matches(of: /[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/)
+        where !isPublicAddress(String(match.output)) {
+            found.append("contains an email address")
+        }
+        return found
+    }
+
+    /// Addresses that identify nobody's mailbox.
+    static func isPublicAddress(_ address: String) -> Bool {
+        address.hasSuffix("@users.noreply.github.com") || address == "noreply@github.com" || address.hasPrefix("git@")
+    }
+
+    /// The app's permissions must match this list exactly, so a new one is always a deliberate change.
+    static func entitlementViolations(_ plist: Data) throws -> [String] {
+        let actual = try PropertyListSerialization.propertyList(from: plist, format: nil) as? NSDictionary
+        let expected: NSDictionary = [
+            "com.apple.security.app-sandbox": true,
+            "com.apple.developer.accessory-access.usb": true,
+            "com.apple.security.temporary-exception.iokit-user-client-class": ["AppleUSBHostFrameworkInterfaceClient"],
+        ]
+        return actual == expected ? [] : ["does not match the approved entitlements in Sources/ci/Policy.swift"]
+    }
+}

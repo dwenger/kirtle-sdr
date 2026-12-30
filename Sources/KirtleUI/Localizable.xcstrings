@@ -1,0 +1,116 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "attachSteps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plug in the dongle, click the USB accessory icon in the menu bar, and choose Kirtle SDR for it."
+          }
+        }
+      }
+    },
+    "attachTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach Your Dongle"
+          }
+        }
+      }
+    },
+    "failedListen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not let the app look for USB accessories. Try again, or restart the app."
+          }
+        }
+      }
+    },
+    "failedOpen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not let the app open the dongle. Quit any other app that uses it, then try again."
+          }
+        }
+      }
+    },
+    "failedSetup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dongle did not respond as expected. Unplug it, plug it in again, and attach it to Kirtle SDR."
+          }
+        }
+      }
+    },
+    "failedTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Dongle Can’t Be Used"
+          }
+        }
+      }
+    },
+    "opening": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening the dongle…"
+          }
+        }
+      }
+    },
+    "readyDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version can open the dongle. It cannot receive radio yet."
+          }
+        }
+      }
+    },
+    "readyTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Is Connected"
+          }
+        }
+      }
+    },
+    "tryAgain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.1"
+}

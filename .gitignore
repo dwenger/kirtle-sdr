@@ -1,0 +1,8 @@
+.DS_Store
+.build/
+build/
+DerivedData/
+xcuserdata/
+*.xcresult
+# Signing details for this Mac. See docs/RUNBOOK.md.
+App/Local.xcconfig

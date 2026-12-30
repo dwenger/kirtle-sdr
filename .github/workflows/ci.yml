@@ -1,0 +1,17 @@
+# A launcher only. Every check is Swift code in Sources/ci, and `swift run ci` runs the same checks on a Mac.
+# Started by hand, on a Mac runner this project controls. Never add a pull_request trigger while the runner
+# is self-hosted: it would let a stranger's pull request run code on that Mac (docs/adr/0005-swift-ci.md).
+name: CI
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  ci:
+    runs-on: [self-hosted, macOS]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # The checks read the commit history.
+          persist-credentials: false
+      - run: swift run ci

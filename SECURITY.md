@@ -1,0 +1,31 @@
+# Security
+
+## Report a problem
+
+Please report security problems privately through [GitHub security advisories](https://github.com/dwenger/kirtle-sdr/security/advisories/new), not in a public issue. If that page isn't available, open an issue that asks for a private contact and leaves out the details.
+
+There is no release yet, so fixes go to the `main` branch only.
+
+## What the app can access
+
+The app runs in the App Sandbox with the hardened runtime. It asks for three entitlements, and CI fails if the list changes:
+
+| Entitlement | Why |
+|---|---|
+| `com.apple.security.app-sandbox` | Keeps the app away from other apps, your files and the network |
+| `com.apple.developer.accessory-access.usb` | Lets you attach a USB accessory to the app from the menu bar |
+| `com.apple.security.temporary-exception.iokit-user-client-class`, for `AppleUSBHostFrameworkInterfaceClient` only | Lets Apple's IOUSBHost framework open the interfaces of a dongle. The sandbox blocks this otherwise |
+
+The exception lets the app ask for a USB interface through IOUSBHost. The app itself looks only for the dongle's USB identity, and only through Accessory Access. We haven't tested whether the exception would also reach other USB devices, so treat it as a wider permission than the app needs.
+
+The app has no network, file, microphone or location access.
+
+## Handling data from the dongle
+
+Treat everything a USB device sends as untrusted. Check lengths and values before use, and show an error instead of crashing.
+
+## The repository
+
+- No third-party code runs in the app. The only outside dependency is GitHub's checkout action, pinned to a commit.
+- `swift run ci` rejects signing teams, personal email addresses and local paths in tracked files.
+- Never commit certificates, provisioning profiles, keys or `App/Local.xcconfig`.

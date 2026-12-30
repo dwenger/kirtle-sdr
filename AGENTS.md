@@ -1,0 +1,66 @@
+# Rules for changing this project
+
+These apply to people and coding agents alike. Read this file, then the [decisions](docs/adr), before you change anything.
+
+## Never do these
+
+1. **Never open, read, copy, translate or ask about GPL radio code.** That includes librtlsdr, the RTL-SDR Blog driver, SDR++ and their forks, in any language, on disk or online. Don't write from memory of them either.
+2. **Never write or guess a radio chip or tuner command.** That covers register addresses, vendor requests, initialization tables and gain tables. This work waits for documentation the project may legally use ([decision 4](docs/adr/0004-clean-room-hardware-support.md)). If a task needs one, stop and say so.
+3. **Never publish private details.** No email addresses, local paths, signing teams, serial numbers, keys or profiles, in files, commits, branches, issues or pull requests.
+4. **Mention only this project, the hardware it supports and public documentation.** Don't bring in names, paths or text from anything else on the machine.
+5. **Never add an entitlement, a dependency, a network connection or a place to store data** without a decision that the owner has approved.
+6. **Never push, open a pull request, publish or change repository settings** unless the owner asked for it.
+
+## How to work
+
+Take each task through these steps, in this order:
+
+1. **Question the requirement.** Know who asked for it and why. If it conflicts with a decision, stop and say so.
+2. **Delete** what isn't needed, before you add anything.
+3. **Simplify** what remains.
+4. **Speed it up**, only once it is simple.
+5. **Automate** it last.
+
+This never removes a decision, a security control, input checks or error handling. Only the owner can do that.
+
+- Do the requested work and nothing more. Report other problems you notice without fixing them.
+- Don't state something as fact unless you checked it in current documentation or by running it. Say what you didn't test.
+- Write a failing test first when you change behavior.
+- Run `swift run ci` before you call work finished, and report what it printed.
+- Update the documents your change affects in the same change, `CHANGELOG.md` included. When a decision changes, edit its file in place. Git keeps the old version.
+
+## Code
+
+- **Swift 6 only**, with strict concurrency and warnings treated as errors. Metal shaders for the display are the only exception ([decision 1](docs/adr/0001-swift-and-apple-frameworks.md)). Scripts and CI are Swift too.
+- **USB stays in `Sources/KirtleUSB`.** No other target imports AccessoryAccess, IOKit or IOUSBHost, and nothing uses IOUSBLib. The rest of the app sees `DongleSource`.
+- Use `@Observable`, structured concurrency and actors. Avoid `@unchecked Sendable` and `nonisolated(unsafe)`. If one is unavoidable, a comment says why it is safe.
+- IOUSBHost calls can block. Keep them on `DongleConnection`'s own queue, never on the main actor.
+- Handle every error. The person sees what happened and what to do next. `USBFailure` keeps the system's code.
+- Text people read goes in `Localizable.xcstrings`. Write it in plain words.
+- Every view works with VoiceOver, the keyboard, larger text, and light and dark appearance.
+- Test with Swift Testing. Tests need no dongle: use a scripted `DongleSource`.
+- Every Swift file starts with the MPL 2.0 notice.
+
+## Apple guidance comes first
+
+Check the documentation for the current SDK and the most recent WWDC before you use a framework. Today that is WWDC 2026:
+
+- [What's new in Swift](https://developer.apple.com/videos/play/wwdc2026/262/) and [What's new in SwiftUI](https://developer.apple.com/videos/play/wwdc2026/269/)
+- [macOS guide](https://developer.apple.com/wwdc26/guides/macos/)
+- [Accessory Access](https://developer.apple.com/documentation/accessoryaccess), [IOUSBHost](https://developer.apple.com/documentation/iousbhost) and [Metal](https://developer.apple.com/documentation/metal)
+
+The headers in the SDK are often more complete than the website, Accessory Access especially.
+
+## Where things are
+
+| Path | What it holds |
+|---|---|
+| `App/` | Xcode project, entitlements and privacy manifest. As little code as possible |
+| `Sources/KirtleUSB` | The USB layer |
+| `Sources/KirtleUI` | State, views and text |
+| `Sources/ci` | Every CI check |
+| `docs/` | User guide, runbook and decisions |
+
+## Commits
+
+Work on a short-lived branch. Write the subject as an instruction, such as "Show the dongle's name". Commit with a GitHub noreply address.

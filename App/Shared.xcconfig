@@ -1,0 +1,3 @@
+// Settings for every build. Signing details go in App/Local.xcconfig, which is not tracked.
+PRODUCT_BUNDLE_IDENTIFIER = org.example.kirtle-sdr
+#include? "Local.xcconfig"

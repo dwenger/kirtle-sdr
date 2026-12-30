@@ -12,4 +12,5 @@ This project follows [semantic versioning](https://semver.org).
 - Protection for the main branch, version tags and releases.
 - CI on GitHub's macOS runner for every pull request, required before a merge.
 - User guide, runbook, security notes, decisions and rules for contributors.
-- A spec for turning a recording into FM audio and spectrum data.
+- A library that turns raw samples into mono FM audio and spectrum data.
+- The `kirtle-decode` tool to generate raw test signals and decode recordings to WAV.

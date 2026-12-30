@@ -117,7 +117,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A command or argument is missing or invalid. Use the syntax below."
+            "value": "An argument contains a null character. Remove it and try again."
           }
         }
       }
@@ -177,6 +177,61 @@
         }
       }
     },
+    "missingCommand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing command. Choose decode or generate."
+          }
+        }
+      }
+    },
+    "missingInputFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing input file. Supply it after decode."
+          }
+        }
+      }
+    },
+    "missingOption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing %@. Supply it with a value."
+          }
+        }
+      }
+    },
+    "missingOptionValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing value for %@. Supply a value after it."
+          }
+        }
+      }
+    },
+    "missingOutputFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing output file. Supply it after generate."
+          }
+        }
+      }
+    },
     "oddByte": {
       "extractionState": "manual",
       "localizations": {
@@ -195,6 +250,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "The offset may be wrong, or there may be no station there."
+          }
+        }
+      }
+    },
+    "optionUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ does not apply to this command. Use the options below."
           }
         }
       }
@@ -342,6 +408,17 @@
         }
       }
     },
+    "repeatedOption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeated %@. Supply it once."
+          }
+        }
+      }
+    },
     "spectrumMissing": {
       "extractionState": "manual",
       "localizations": {
@@ -437,6 +514,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signal processing could not start or finish. Check the input and try again."
+          }
+        }
+      }
+    },
+    "unknownCommand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown command. Choose decode or generate."
+          }
+        }
+      }
+    },
+    "unknownOption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown option. Use the options below."
           }
         }
       }

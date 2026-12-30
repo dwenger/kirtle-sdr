@@ -389,19 +389,37 @@ struct KirtleDecodeTests {
                                    "--deemphasis", "75", "--output", "--output.wav"])
             let base = decode(input, output)
             let gen = generate(raw)
-            let invalid = [
-                [], ["wrong"], Array(base.dropLast(2)), base + ["--offset", "0"],
-                base + ["--unknown/secret", "1"], decode(input, raw),
-                decode(input, output, emphasis: 60), decode(input, output, offset: 1_100_001),
-                base.map { $0 == "300000" ? "1.5" : $0 },
-                Array(gen.dropLast(2)), gen + ["--seconds", "2"], gen + ["--unknown", "1"],
-                generate(output), generate(raw, seconds: 0), generate(raw, seconds: 601),
+            let missingOffset = "Missing --offset. Supply it with a value."
+            let invalid: [([String], String)] = [
+                ([], "Missing command. Choose decode or generate."),
+                (["wrong"], "Unknown command. Choose decode or generate."),
+                (["decode"], "Missing input file. Supply it after decode."),
+                (["generate"], "Missing output file. Supply it after generate."),
+                (Array(base.dropLast(2)), "Missing --output. Supply it with a value."),
+                (base + ["--offset", "0"], "Repeated --offset. Supply it once."),
+                (Array(base.dropLast()), "Missing value for --output. Supply a value after it."),
+                (base + ["--unknown/secret", "1"], "Unknown option. Use the options below."),
+                (decode(input, raw), "The output argument must end in .wav."),
+                (decode(input, output, emphasis: 60), "The de-emphasis argument must be 50 or 75."),
+                (decode(input, output, offset: 1_100_001), "The offset argument must be a whole number from -1,100,000 to +1,100,000 Hz."),
+                (base.map { $0 == "300000" ? "1.5" : $0 }, "The offset argument must be a whole number from -1,100,000 to +1,100,000 Hz."),
+                (Array(gen.dropLast(2)), missingOffset),
+                (gen + ["--seconds", "2"], "Repeated --seconds. Supply it once."),
+                (Array(gen.dropLast()), "Missing value for --offset. Supply a value after it."),
+                (Array(gen.dropLast()) + [""], "Missing value for --offset. Supply a value after it."),
+                (["generate", raw.path, "--seconds", "--offset", "0"], "Missing value for --seconds. Supply a value after it."),
+                (gen + ["--output", output.path], "--output does not apply to this command. Use the options below."),
+                (gen + ["--unknown\0", "1"], "An argument contains a null character. Remove it and try again."),
+                (gen + ["--unknown", "1"], "Unknown option. Use the options below."),
+                (generate(output), "The output argument must end in .cu8."),
+                (generate(raw, seconds: 0), "The seconds argument must be a whole number from 1 to 600."),
+                (generate(raw, seconds: 601), "The seconds argument must be a whole number from 1 to 600."),
             ]
-            for args in invalid {
+            for (args, message) in invalid {
                 let result = run(args)
                 #expect(result.code == 64)
                 #expect(result.err.count == 2)
-                #expect(result.err.first?.contains("argument") == true)
+                #expect(result.err.first == message)
                 #expect(result.err.last?.contains("Usage") == true)
                 #expect(result.out.isEmpty)
             }
@@ -409,6 +427,12 @@ struct KirtleDecodeTests {
             try other.write(to: output)
             try other.write(to: raw)
             #expect(run(decode(input, output, emphasis: 60)).code == 64)
+            let invalidGeneration = run(generate(raw, seconds: 0))
+            #expect(invalidGeneration.code == 64)
+            #expect(invalidGeneration.err.first == "The seconds argument must be a whole number from 1 to 600.")
+            let occupiedGeneration = run(gen)
+            #expect(occupiedGeneration.code == 73)
+            #expect(occupiedGeneration.err == ["out.cu8 already exists. Choose another output name."])
             let missing = run(base)
             #expect(missing.code == 66)
             #expect(missing.err.first?.hasPrefix("Could not open the input for reading.") == true)
@@ -449,7 +473,18 @@ struct KirtleDecodeTests {
             var hooks = DecodeHooks()
             hooks.makeSpectrum = { () throws(SignalFailure) -> SpectrumAnalyzer in throw .transformUnavailable }
             let failed = folder.appending(path: "failed.wav")
+            let temporary = folder.appending(path: "temporary")
+            hooks.makeTemporary = { _ in
+                try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
+                return temporary
+            }
             let unavailable = run(decode(input, failed), hooks)
+            #expect(!FileManager.default.fileExists(atPath: temporary.path))
+            hooks.writeRaw = { _, _ in POSIXResult(count: -1, error: EIO) }
+            let failedGeneration = folder.appending(path: "failed-generation.cu8")
+            #expect(run(generate(failedGeneration), hooks).code == 74)
+            #expect(!FileManager.default.fileExists(atPath: temporary.path))
+            #expect(!FileManager.default.fileExists(atPath: failedGeneration.path))
             #expect(unavailable.code == 70)
             #expect(unavailable.err == ["The spectrum analyzer could not start. Try running the tool again."])
             #expect(!FileManager.default.fileExists(atPath: failed.path))
@@ -545,6 +580,15 @@ struct KirtleDecodeTests {
                     #expect(interrupted)
                     #expect(try audio(output) == audio(normal))
                 } else {
+                    let ioError = String(cString: strerror(EIO))
+                    let unsupported = String(cString: strerror(ENOTSUP))
+                    let messages = [
+                        "read": "Could not read the input file. Check the file and try again. (\(ioError))",
+                        "wav": "Could not write the WAV file. Check the disk and try again. (NSPOSIXErrorDomain \(EIO))",
+                        "publish": "Could not save the output. Check the disk and try again. (\(ioError))",
+                        "unsupported": "This disk does not support saving without replacing an existing file. Save to another disk. (\(unsupported))",
+                    ]
+                    #expect(result.err.last == messages[name])
                     #expect(!FileManager.default.fileExists(atPath: output.path))
                 }
             }
@@ -681,13 +725,39 @@ struct KirtleDecodeTests {
                 hooks.beforePublish = { _ in #expect(frames == 12_000) }
                 let result = run(decode(input, output), hooks)
                 #expect(result.code == (mode == "normal" ? 0 : 74))
-                if mode != "normal" { #expect(result.err.last?.contains("check") == true) }
-                if ["format", "length", "early"].contains(mode) { #expect(result.err.last?.contains("NSPOSIX") == false) }
-                if mode == "error" { #expect(result.err.last?.contains("NSPOSIXErrorDomain") == true) }
+                let failures = [
+                    "cut": "The WAV file failed the length check. Try saving it again.",
+                    "format": "The WAV file failed the format check. Try saving it again.",
+                    "length": "The WAV file failed the length check. Try saving it again.",
+                    "early": "The WAV file failed the audio read check. Try saving it again.",
+                    "error": "The WAV file failed the audio read check. Try saving it again. (NSPOSIXErrorDomain \(EIO))",
+                ]
+                if let message = failures[mode] { #expect(result.err.last == message) }
                 let directory = try #require(temp)
                 #expect(!FileManager.default.fileExists(atPath: directory.path))
                 #expect(FileManager.default.fileExists(atPath: output.path) == (mode == "normal"))
             }
+        }
+    }
+
+    @Test func publishedModesFollowUmask() throws {
+        try withFolder { folder in
+            let probe = folder.appending(path: "mode-probe")
+            let fd = open(probe.path, O_WRONLY | O_CREAT | O_EXCL, mode_t(0o666))
+            try #require(fd >= 0)
+            try #require(Darwin.close(fd) == 0)
+            func mode(_ file: URL) throws -> mode_t {
+                var info = stat()
+                try #require(stat(file.path, &info) == 0)
+                return info.st_mode & 0o777
+            }
+            let raw = folder.appending(path: "mode.cu8")
+            let wav = folder.appending(path: "mode.wav")
+            try #require(run(generate(raw)).code == 0)
+            try #require(run(decode(raw, wav, offset: -250_000)).code == 0)
+            let expected = try mode(probe)
+            #expect(try mode(raw) == expected)
+            #expect(try mode(wav) == expected)
         }
     }
 
@@ -791,6 +861,15 @@ struct KirtleDecodeTests {
                     #expect(result.code == 74)
                     #expect(!FileManager.default.fileExists(atPath: output.path))
                 }
+                let ioError = String(cString: strerror(EIO))
+                let exists = String(cString: strerror(EEXIST))
+                let failures = [
+                    "write": "Could not write the raw file. Check the disk and try again. (\(ioError))",
+                    "sync": "Could not sync the raw file. Check the disk and try again. (\(ioError))",
+                    "close": "Could not close the raw file. Check the disk and try again. (\(ioError))",
+                    "race": "The output name already exists. Choose another output name. (\(exists))",
+                ]
+                if let message = failures[mode] { #expect(result.err.last == message) }
                 if mode == "write" { #expect(blocks.count == 1) }
                 maxBlock = max(maxBlock, try #require(blocks.max()))
                 maxWrite = max(maxWrite, try #require(writes.max()))

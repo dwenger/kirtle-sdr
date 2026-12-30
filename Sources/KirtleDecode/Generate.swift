@@ -25,7 +25,7 @@ func generateFile(output: URL, seconds: Int, offset: Int, hooks: DecodeHooks,
 private func writeRaw(_ file: URL, samples: Int, offset: Int, hooks: DecodeHooks,
                       emit: (LocalizedStringResource) -> Void) throws {
     let descriptor = try file.path.withCString { path in
-        let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(0o600))
+        let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(0o666))
         guard descriptor >= 0 else {
             let error = errno
             throw ToolFailure(74, .rawWriteFailed, errno: error)

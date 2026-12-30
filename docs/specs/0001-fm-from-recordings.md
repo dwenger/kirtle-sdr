@@ -1,6 +1,6 @@
 # Spec 1. Broadcast FM audio and spectrum from a recording
 
-**Status:** proposed. Merging this file approves it for building.
+**Status:** built.
 
 Build a Swift library that turns raw samples from an RTL-SDR dongle into mono FM audio and spectrum data, and a small command line tool that runs it on a recording. No dongle, USB code, network or app change is involved.
 

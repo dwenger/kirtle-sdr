@@ -89,25 +89,38 @@ private func defaultSpectrum() throws(SignalFailure) -> SpectrumAnalyzer {
 }
 
 func readArguments(_ arguments: [String]) throws -> DecodeCommand {
-    guard arguments.count >= 2, !arguments[1].isEmpty,
-          arguments.allSatisfy({ !$0.utf8.contains(0) }) else { throw ToolFailure(64, .invalidArguments) }
-    let file = URL(fileURLWithPath: arguments[1])
-    let allowed: Set<String>
-    switch arguments[0] {
-    case "decode": allowed = ["--offset", "--deemphasis", "--output"]
-    case "generate": allowed = ["--seconds", "--offset"]
-    default: throw ToolFailure(64, .invalidArguments)
+    guard let command = arguments.first, !command.isEmpty else { throw ToolFailure(64, .missingCommand) }
+    let allowed: [String]
+    let missingFile: LocalizedStringResource
+    switch command {
+    case "decode":
+        allowed = ["--offset", "--deemphasis", "--output"]
+        missingFile = .missingInputFile
+    case "generate":
+        allowed = ["--seconds", "--offset"]
+        missingFile = .missingOutputFile
+    default: throw ToolFailure(64, .unknownCommand)
     }
+    guard arguments.count >= 2, !arguments[1].isEmpty else { throw ToolFailure(64, missingFile) }
+    guard arguments.allSatisfy({ !$0.utf8.contains(0) }) else { throw ToolFailure(64, .invalidArguments) }
+    let file = URL(fileURLWithPath: arguments[1])
+    let knownOptions = ["--offset", "--deemphasis", "--output", "--seconds"]
     var options: [String: String] = [:]
     for index in stride(from: 2, to: arguments.count, by: 2) {
         let option = arguments[index]
-        guard index + 1 < arguments.count, allowed.contains(option), options[option] == nil else { throw ToolFailure(64, .invalidArguments) }
+        guard knownOptions.contains(option) else { throw ToolFailure(64, .unknownOption) }
+        guard allowed.contains(option) else { throw ToolFailure(64, .optionUnavailable(option)) }
+        guard options[option] == nil else { throw ToolFailure(64, .repeatedOption(option)) }
+        guard index + 1 < arguments.count, !arguments[index + 1].isEmpty,
+              !knownOptions.contains(arguments[index + 1]) else { throw ToolFailure(64, .missingOptionValue(option)) }
         options[option] = arguments[index + 1]
     }
-    guard options.count == allowed.count else { throw ToolFailure(64, .invalidArguments) }
+    if let missing = allowed.first(where: { options[$0] == nil }) {
+        throw ToolFailure(64, .missingOption(missing))
+    }
     guard let text = options["--offset"], let offset = Int(text), (-1_100_000...1_100_000).contains(offset)
     else { throw ToolFailure(64, .invalidOffset) }
-    if arguments[0] == "generate" {
+    if command == "generate" {
         guard file.lastPathComponent.lowercased().hasSuffix(".cu8"), !arguments[1].hasSuffix("/")
         else { throw ToolFailure(64, .invalidRawName) }
         guard let text = options["--seconds"], let seconds = Int(text), (1...600).contains(seconds)

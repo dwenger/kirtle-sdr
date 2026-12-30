@@ -24,6 +24,14 @@ The app has no network, file, microphone or location access.
 
 Treat everything a USB device sends as untrusted. Check lengths and values before use, and show an error instead of crashing.
 
+## Handling recordings
+
+Treat recordings as untrusted input. The command-line tool checks the type and size of the input and reads raw sample bytes in bounded blocks. It rejects WAV headers.
+
+The tool writes the requested WAV or generated raw file in a temporary folder on the output volume. It checks the file before moving it to the requested name and refuses to replace an existing file. It removes the temporary folder when it finishes and warns if removal fails.
+
+The tool prints measurements and file names. It prints no paths and sends no data over the network.
+
 ## The repository
 
 - `main` changes only through pull requests. Nobody can force-push to it or delete it, the owner included. Version tags and published releases can't be changed.

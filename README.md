@@ -27,7 +27,7 @@ Run on Mac, in the repository folder:
 swift run ci
 ```
 
-This checks the repository rules, runs the tests and builds the app without signing it. To run the app with a dongle, follow the [runbook](docs/RUNBOOK.md).
+This checks the repository rules, runs the tests and builds the app without signing it. GitHub runs the same command on every pull request. To run the app with a dongle, follow the [runbook](docs/RUNBOOK.md).
 
 ## Privacy
 

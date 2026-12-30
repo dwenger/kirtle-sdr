@@ -23,6 +23,14 @@ let package = Package(
         .executableTarget(name: "ci", swiftSettings: strict),
         .target(name: "KirtleDSP", swiftSettings: strict),
         .target(name: "KirtleTestSignals", swiftSettings: strict),
+        .target(
+            name: "KirtleDecode",
+            dependencies: ["KirtleDSP", "KirtleTestSignals"],
+            resources: [.process("Localizable.xcstrings")],
+            swiftSettings: strict
+        ),
+        .executableTarget(name: "kirtle-decode", dependencies: ["KirtleDecode"], swiftSettings: strict),
+        .testTarget(name: "KirtleDecodeTests", dependencies: ["KirtleDecode", "KirtleDSP", "KirtleTestSignals"], swiftSettings: strict),
         .testTarget(name: "KirtleDSPTests", dependencies: ["KirtleDSP", "KirtleTestSignals"], swiftSettings: strict),
         .testTarget(name: "ciTests", dependencies: ["ci"], swiftSettings: strict),
         .testTarget(name: "KirtleUSBTests", dependencies: ["KirtleUSB"], swiftSettings: strict),

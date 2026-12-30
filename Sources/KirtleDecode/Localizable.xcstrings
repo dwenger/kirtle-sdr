@@ -1,0 +1,545 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "beforeCheckFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start the output check. Try saving it again."
+          }
+        }
+      }
+    },
+    "carrierMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carrier    not measured"
+          }
+        }
+      }
+    },
+    "carrierValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carrier    %@ Hz from the chosen offset"
+          }
+        }
+      }
+    },
+    "channelMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel    not measured"
+          }
+        }
+      }
+    },
+    "channelValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel    %@ dBFS"
+          }
+        }
+      }
+    },
+    "cleanupWarning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A temporary folder could not be removed."
+          }
+        }
+      }
+    },
+    "inputOpenFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open the input for reading. Check the input and try again."
+          }
+        }
+      }
+    },
+    "inputReadFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the input file. Check the file and try again."
+          }
+        }
+      }
+    },
+    "inputShrank": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input file got shorter. Try again with a complete file."
+          }
+        }
+      }
+    },
+    "inputType": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input is not a regular file. Choose a recording file."
+          }
+        }
+      }
+    },
+    "invalidArguments": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A command or argument is missing or invalid. Use the syntax below."
+          }
+        }
+      }
+    },
+    "invalidEmphasis": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The de-emphasis argument must be 50 or 75."
+          }
+        }
+      }
+    },
+    "invalidOffset": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The offset argument must be a whole number from -1,100,000 to +1,100,000 Hz."
+          }
+        }
+      }
+    },
+    "invalidRawName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The output argument must end in .cu8."
+          }
+        }
+      }
+    },
+    "invalidSeconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The seconds argument must be a whole number from 1 to 600."
+          }
+        }
+      }
+    },
+    "invalidWAVName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The output argument must end in .wav."
+          }
+        }
+      }
+    },
+    "oddByte": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last sample is incomplete and was left out."
+          }
+        }
+      }
+    },
+    "offsetWarning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The offset may be wrong, or there may be no station there."
+          }
+        }
+      }
+    },
+    "outputExists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ already exists. Choose another output name."
+          }
+        }
+      }
+    },
+    "outputFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The output folder is missing or cannot be written. Choose another location."
+          }
+        }
+      }
+    },
+    "outputTaken": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The output name already exists. Choose another output name."
+          }
+        }
+      }
+    },
+    "overloadValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overload   %@%% of samples"
+          }
+        }
+      }
+    },
+    "overloaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording is overloaded. Record it again with less gain."
+          }
+        }
+      }
+    },
+    "progressValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%%"
+          }
+        }
+      }
+    },
+    "publishFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the output. Check the disk and try again."
+          }
+        }
+      }
+    },
+    "publishUnsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This disk does not support saving without replacing an existing file. Save to another disk."
+          }
+        }
+      }
+    },
+    "rawCloseFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not close the raw file. Check the disk and try again."
+          }
+        }
+      }
+    },
+    "rawSizeCheck": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The raw file failed the size check. Try saving it again."
+          }
+        }
+      }
+    },
+    "rawSyncFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not sync the raw file. Check the disk and try again."
+          }
+        }
+      }
+    },
+    "rawWriteFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not write the raw file. Check the disk and try again."
+          }
+        }
+      }
+    },
+    "readReport": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read       %@ s (%@ samples)"
+          }
+        }
+      }
+    },
+    "spectrumMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectrum   not measured"
+          }
+        }
+      }
+    },
+    "spectrumUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The spectrum analyzer could not start. Try running the tool again."
+          }
+        }
+      }
+    },
+    "spectrumValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectrum   strongest at %@ Hz, %@ dBFS (average of %@ frames)"
+          }
+        }
+      }
+    },
+    "speedValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed      %@x real time"
+          }
+        }
+      }
+    },
+    "systemFailure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@)"
+          }
+        }
+      }
+    },
+    "temporaryFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create a temporary folder. Choose another output location."
+          }
+        }
+      }
+    },
+    "tooLong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input exceeds 12 hours. Choose a shorter recording."
+          }
+        }
+      }
+    },
+    "tooShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input is shorter than 100 bytes. Choose a longer recording."
+          }
+        }
+      }
+    },
+    "unexpectedFailure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal processing could not start or finish. Check the input and try again."
+          }
+        }
+      }
+    },
+    "usage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage: kirtle-decode decode INPUT --offset HZ --deemphasis 50|75 --output OUTPUT.wav or kirtle-decode generate OUTPUT.cu8 --seconds SECONDS --offset HZ"
+          }
+        }
+      }
+    },
+    "wavFormatCheck": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The WAV file failed the format check. Try saving it again."
+          }
+        }
+      }
+    },
+    "wavInput": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This looks like a WAV file. The tool needs raw 8-bit samples."
+          }
+        }
+      }
+    },
+    "wavLengthCheck": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The WAV file failed the length check. Try saving it again."
+          }
+        }
+      }
+    },
+    "wavOpenCheck": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The WAV file could not be opened for its check. Try saving it again."
+          }
+        }
+      }
+    },
+    "wavReadCheck": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The WAV file failed the audio read check. Try saving it again."
+          }
+        }
+      }
+    },
+    "wavWriteFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not write the WAV file. Check the disk and try again."
+          }
+        }
+      }
+    },
+    "wroteRaw": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrote      %@, %@ s"
+          }
+        }
+      }
+    },
+    "wroteWAV": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrote      %@, %@ s, %@ samples limited"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

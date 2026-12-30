@@ -36,17 +36,14 @@ func output(of arguments: String...) throws -> String {
 }
 
 func checkPolicy() throws -> [String] {
-    var problems: [String] = []
     // New files count too, so a problem shows up before it is committed.
     let listing = try output(of: "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    let paths = listing.split(separator: "\0").map(String.init).filter { FileManager.default.fileExists(atPath: $0) }
+    let paths = listing.split(separator: "\0").map(String.init)
     guard paths.contains("Package.swift") else { return ["Run this from the repository root."] }
-    for path in paths {
-        guard let contents = String(data: try Data(contentsOf: URL(filePath: path)), encoding: .utf8) else { continue }
-        problems += Policy.violations(path: path, contents: contents).map { "\(path): \($0)" }
+    let root = URL(filePath: FileManager.default.currentDirectoryPath)
+    var problems = try Policy.checkFiles(paths, root: root) { path in
+        try Data(contentsOf: root.appending(path: path))
     }
-    problems += try Policy.entitlementViolations(Data(contentsOf: URL(filePath: Policy.entitlementsPath)))
-        .map { "\(Policy.entitlementsPath): \($0)" }
 
     let addresses = try output(of: "git", "log", "--format=%ae%n%ce").split(separator: "\n").map(String.init)
     for address in Set(addresses) where !Policy.isPublicAddress(address) {

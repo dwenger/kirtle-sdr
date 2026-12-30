@@ -13,6 +13,57 @@ enum Policy {
         "c", "cc", "cpp", "cxx", "h", "hpp", "m", "mm", "s", "py", "rb", "pl", "sh", "zsh", "bash", "js", "ts", "go", "rs",
     ]
 
+    private static let recordingExtensions: Set<String> = [
+        "cu8", "cs8", "cs16", "cf32", "iq", "sigmf", "sigmf-data",
+        "wav", "caf", "aif", "aiff", "mp3", "m4a", "flac",
+    ]
+
+    static func checkFiles(_ paths: [String], root: URL, read: (String) throws -> Data) throws -> [String] {
+        var problems: [String] = []
+        var checkedEntitlements = false
+        for path in paths {
+            if let name = path.split(separator: "/").last,
+               let period = name.lastIndex(of: "."),
+               recordingExtensions.contains(name[name.index(after: period)...].lowercased()) {
+                problems.append("\(path): recording files are not allowed")
+                continue
+            }
+            if containsSymbolicLink(path, root: root) {
+                problems.append("\(path): symbolic links are not allowed")
+                continue
+            }
+            guard FileManager.default.fileExists(atPath: root.appending(path: path).path) else { continue }
+            let data = try read(path)
+            if path == entitlementsPath {
+                checkedEntitlements = true
+                do {
+                    problems += try entitlementViolations(data).map { "\(path): \($0)" }
+                } catch {
+                    problems.append("\(path): invalid entitlements property list")
+                }
+            }
+            if let contents = String(data: data, encoding: .utf8) {
+                problems += violations(path: path, contents: contents).map { "\(path): \($0)" }
+            }
+        }
+        if !checkedEntitlements {
+            problems.append("\(entitlementsPath): required entitlements were not checked")
+        }
+        return problems
+    }
+
+    private static func containsSymbolicLink(_ path: String, root: URL) -> Bool {
+        var location = root
+        for component in path.split(separator: "/") {
+            location.append(path: String(component))
+            var status = stat()
+            if lstat(location.path, &status) == 0, status.st_mode & S_IFMT == S_IFLNK {
+                return true
+            }
+        }
+        return false
+    }
+
     /// Returns one message for each rule that a tracked text file breaks.
     static func violations(path: String, contents: String) -> [String] {
         var found: [String] = []

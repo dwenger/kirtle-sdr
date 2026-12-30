@@ -46,3 +46,89 @@ func usbFrameworksStayInTheirLayer(framework: String) {
     let plist = try PropertyListSerialization.data(fromPropertyList: extra, format: .xml, options: 0)
     #expect(try Policy.entitlementViolations(plist).count == 1)
 }
+
+@Test func fileNamesAreCheckedBeforeReading() throws {
+    try withPolicyFolder { root in
+        let rejected = ["a/B.WAV", ".wav", "x.sigmf-data"]
+        let allowed = ["docs/mywav", "wav/notes.md", "iq.swift"]
+        for path in rejected + allowed { try fixture(path, in: root) }
+        var read: [String] = []
+        let problems = try Policy.checkFiles(rejected + allowed, root: root) { path in
+            read.append(path)
+            return Data(notice.utf8)
+        }
+        #expect(read == allowed)
+        for path in rejected { #expect(problems.contains { $0.hasPrefix(path + ":") }) }
+        for path in allowed { #expect(!problems.contains { $0.hasPrefix(path + ":") }) }
+    }
+}
+
+@Test func linksAreCheckedBeforeReadingOrFollowing() throws {
+    try withPolicyFolder { root in
+        try fixture("ordinary/notes.txt", in: root)
+        try fixture("empty.cu8", in: root)
+        for (path, target) in [("fixture.txt", "empty.cu8"), ("broken.txt", "absent.txt"), ("alias", "ordinary")] {
+            try FileManager.default.createSymbolicLink(
+                atPath: root.appending(path: path).path, withDestinationPath: target)
+        }
+        let rejected = ["fixture.txt", "broken.txt", "alias/notes.txt"]
+        let problems = try Policy.checkFiles(rejected, root: root) { _ in
+            Issue.record("A rejected path reached the reader")
+            return Data()
+        }
+        for path in rejected { #expect(problems.contains { $0.hasPrefix(path + ":") }) }
+    }
+}
+
+@Test func requiredEntitlementsAreCheckedFromTheScan() throws {
+    try withPolicyFolder { root in
+        let path = Policy.entitlementsPath
+        for listed in [[], [path]] {
+            let problems = try Policy.checkFiles(listed, root: root) { _ in
+                Issue.record("A missing file reached the reader")
+                return Data()
+            }
+            #expect(problems.contains { $0.hasPrefix(path + ":") })
+        }
+        try fixture(path, in: root)
+        var read: [String] = []
+        let valid = try PropertyListSerialization.data(fromPropertyList: [
+            "com.apple.security.app-sandbox": true,
+            "com.apple.developer.accessory-access.usb": true,
+            "com.apple.security.temporary-exception.iokit-user-client-class": ["AppleUSBHostFrameworkInterfaceClient"],
+        ], format: .xml, options: 0)
+        for data in [Data([0xff]), Data("<plist><dict/></plist>".utf8), valid] {
+            read.removeAll()
+            let problems = try Policy.checkFiles([path], root: root) { name in
+                read.append(name)
+                return data
+            }
+            #expect(read == [path])
+            #expect(problems.isEmpty == (data == valid))
+        }
+        let link = root.appending(path: path)
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "missing")
+        let rejected = try Policy.checkFiles([path], root: root) { _ in
+            Issue.record("A rejected entitlement path reached the reader")
+            return valid
+        }
+        #expect(rejected.contains { $0.hasPrefix(path + ":") })
+    }
+}
+
+private func withPolicyFolder(_ body: (URL) throws -> Void) throws {
+    let root = URL(filePath: ".build").appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    do { try body(root) } catch {
+        try FileManager.default.removeItem(at: root)
+        throw error
+    }
+    try FileManager.default.removeItem(at: root)
+}
+
+private func fixture(_ path: String, in root: URL) throws {
+    let file = root.appending(path: path)
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: file)
+}

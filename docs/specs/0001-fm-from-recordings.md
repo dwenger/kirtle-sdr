@@ -112,7 +112,7 @@ Each output therefore appears as soon as its `D` inputs have arrived. The taps a
 
 Where `y[m] · conj(y[m − 1])` is exactly zero, set `d[m]` to 0. Its angle has no meaning, and a signed zero could otherwise give ±π.
 
-Also set `d[0]` to `d[32]` to 0. The channel filter isn't full of real samples until output 33, and the phase of its first outputs can jump by half a turn, which would be heard as a click.
+Also set `d[0]` to `d[32]` to 0. Counting from 0, `y[32]` is the first channel sample whose filter is full of real input, so `d[33]` is the first value computed from two such samples. Before that the phase can jump by half a turn, which would be heard as a click.
 
 [`vDSP_zvcmul`](https://developer.apple.com/documentation/accelerate/vdsp_zvcmul) and [`vDSP_zvphas`](https://developer.apple.com/documentation/accelerate/vdsp_zvphas) suit this stage. `vDSP_zvcmul` conjugates its first operand, so pass `y[m − 1]` first. Test T4 catches a wrong sign.
 
@@ -222,13 +222,17 @@ All three options are required. `--deemphasis` accepts 50 or 75. The output name
 2. Open the input once, read-only and without blocking (`O_RDONLY | O_NONBLOCK | O_CLOEXEC`), so that a pipe can't make the tool wait. Take the file type and size from that descriptor with `fstat`, and the header check and all samples from the same descriptor. Never go back to the path, because the file there could have been replaced.
    - Read up to 480,000 bytes at a time, so memory use doesn't grow with the file, and stop at the size found at the start. Bytes added later are ignored.
    - A read that returns fewer bytes than asked is normal, so keep reading. Only a read that returns 0 bytes before that size means the file shrank. Retry a read that fails with `EINTR`.
-3. Write the WAV with [`AVAudioFile`](https://developer.apple.com/documentation/avfaudio/avaudiofile): 48,000 Hz, one channel, 16-bit integers. Convert samples yourself as `round(clamp(x, −1...1) · 32767)` and count the clamped ones.
-4. Apple documents that `AVAudioFile` overwrites an existing file. So write to a file ending in `.wav` in a new [`itemReplacementDirectory`](https://developer.apple.com/documentation/foundation/filemanager/url(for:in:appropriatefor:create:)) for the output's volume, call [`close()`](https://developer.apple.com/documentation/avfaudio/avaudiofile/close()), then publish it.
+   - A read can end in the middle of a sample. Hold the odd byte and put it in front of the next read, so the converter only ever gets whole samples. Leave a byte out, with the warning below, only when it is the last one of a file with an odd size.
+   - Collect the first 4 bytes, over several reads if needed, before checking the header. They are samples too, so decode them.
+3. Write the WAV with [`AVAudioFile`](https://developer.apple.com/documentation/avfaudio/avaudiofile): 48,000 Hz, one channel, 16-bit signed little-endian integers, with a matching `pcmFormatInt16` interleaved processing format, so that it converts nothing. Convert samples yourself as `round(clamp(x, −1...1) · 32767)` and count the clamped ones.
+4. Apple documents that `AVAudioFile` overwrites an existing file. So write to a file ending in `.wav` in a new [`itemReplacementDirectory`](https://developer.apple.com/documentation/foundation/filemanager/url(for:in:appropriatefor:create:)) for the output's volume, call [`close()`](https://developer.apple.com/documentation/avfaudio/avaudiofile/close()), then check it and publish it.
+
+   `close()` reports no error, so check the file before it is published. Open it again with `AVAudioFile` and confirm the sample rate, channel count, 16-bit format and expected number of frames. Then read it to the end in blocks and confirm that every frame arrives. If anything differs, fail with exit code 74.
 5. Publish with one call to `renamex_np` and the `RENAME_EXCL` flag, documented in the `rename(2)` manual page. It moves the file in one step and fails with `EEXIST` if the name is taken, even if another program took it a moment ago. So an incomplete file never appears under the final name, and an existing file is never replaced. Don't use `moveItem`. The check in step 1 only saves the person from waiting for a result that can't be saved. If the disk doesn't support the flag (`ENOTSUP`), fail with exit code 73 and suggest saving to another disk. Never fall back to a plain rename.
 6. A successful publish is the point of no return: the output is complete and stays, whatever happens next.
-7. Remove the temporary directory on success and on every handled failure. If removing it fails, add the warning "A temporary folder could not be removed." The exit code stays what it already was, 0 after a successful publish.
+7. Remove the temporary directory on success and on every handled failure. If removing it fails, add the warning "A temporary folder could not be removed." The exit code stays what it already was, 0 after a successful publish. If the person interrupts the tool, the folder may be left behind, but nothing appears under the final name.
 
-Print progress to standard error at each 10%, then this report to standard output. The values here are examples:
+Print progress to standard error at each 10% of the input, then this report to standard output, formatted the same in every locale. The values here are examples:
 
 ```
 Read       60.0 s (144,000,000 samples)
@@ -241,6 +245,8 @@ Speed      25.0x real time
 ```
 
 The **Spectrum** line covers every complete frame. For each bin, convert its level back to linear power (`10^(level / 10)`), average that over the frames, and only then pick the strongest bin and convert it to decibels. If bins tie, take the lowest frequency. Keep one running sum of 4,096 `Double` values, not the frames themselves.
+
+**Speed** is the length of the recording divided by the time taken. Measure the time with `ContinuousClock`, from just before the input is opened until the output is published. That includes reading, processing, the spectrum, writing and checking the WAV. It leaves out building, launching, cleaning up and printing the report.
 
 A short recording can be too short to measure. Print these lines instead, and skip the carrier warning:
 
@@ -266,7 +272,7 @@ These thresholds are design choices, not standards.
 swift run -c release kirtle-decode generate test.cu8 --seconds 60 --offset 300000
 ```
 
-Writes a synthetic recording to try the decoder on, as raw `cu8` bytes. The output name must end in `.cu8`. Steps 4 to 7 above apply to it too, apart from the WAV format. Both options are required: `--seconds` is a whole number from 1 to 600, and `--offset` has the same range as in decode. The signal is the stereo multiplex in section 10 with amplitude 0.5, no pre-emphasis and no noise. Its left and right channels both play an 800 Hz tone for one second, then 1,200 Hz for the next, repeating, at 0.5. Someone listening to the decoded file should hear two clean alternating tones, with no hiss, clicks or whistle.
+Writes a synthetic recording to try the decoder on, as raw `cu8` bytes. The output name must end in `.cu8`. Steps 4 to 7 above apply to it too, with these differences for a raw file: write it with `write`, continuing after a partial write and retrying `EINTR`, treat a failed `write`, `fsync` or `close` as exit code 74, and confirm the size with `stat` instead of reopening it as audio. Both options are required: `--seconds` is a whole number from 1 to 600, and `--offset` has the same range as in decode. The signal is the stereo multiplex in section 10 with amplitude 0.5, no pre-emphasis and no noise. Its left and right channels both play an 800 Hz tone for one second, then 1,200 Hz for the next, repeating, at 0.5. Someone listening to the decoded file should hear two clean alternating tones, with no hiss, clicks or whistle.
 
 ### Failures
 
@@ -279,7 +285,7 @@ Every failure prints one line that says what happened and what to do, leaves no 
 | 65 | The input is empty, shorter than one audio sample (100 bytes), longer than 12 hours (207,360,000,000 bytes, which keeps the WAV under its 4 GB limit), or starts with `RIFF` or `RF64` ("This looks like a WAV file. The tool needs raw 8-bit samples.") |
 | 66 | The input is missing, unreadable or not a regular file |
 | 70 | Something the library reports that the checks above should have prevented |
-| 73 | The output already exists, or its folder is missing or not writable |
+| 73 | The output already exists, its folder is missing or not writable, a temporary folder can't be made for it, or the disk doesn't support a safe publish |
 | 74 | Reading or writing failed partway, including a file that shrank or a full disk. Include the system's error, as described below |
 
 Never print a full path or a folder name, so that a pasted report doesn't reveal someone's folders. This rule wins over every other:
@@ -291,8 +297,8 @@ Plain English strings in the code are fine here, as in `Sources/ci`: this tool i
 
 ## 9. Speed
 
-1. In a release build on the maintainer's Mac, generate a 60-second recording and decode it three times. Record the middle speed and the Mac's chip.
-2. The budget is **at least 10 times real time**, spectrum included, on one thread. That leaves most of a core free for USB, drawing and sound once the receiver is live. The number is a design budget, not a measured result.
+1. In a release build on the maintainer's Mac, generate a 60-second recording and decode it three times. Record the middle one of the three speeds it reports (section 8 defines the timing), and the Mac's chip.
+2. The budget is **at least 10 times real time**, spectrum and file access included, on one thread. That leaves most of a core free for USB, drawing and sound once the receiver is live. The number is a design budget, not a measured result.
 3. If it misses the budget, stop and report the time spent in each stage. Don't add threads or change the design on your own.
 4. Write the result into a new decision, `docs/adr/0006-signal-processing.md`: Accelerate from Swift, why, and the measured speed.
 
@@ -325,12 +331,12 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T4 | Steady deviation of +10,000 Hz, then −10,000 Hz | Audio +0.13333 and −0.13333, within 0.0005. `carrierOffset` within 10 Hz. `channelPower` −6.02 dBFS within 0.05 | 0.13333 |
 | T5 | De-emphasis 50 and 75 at 400, 1,000, 5,000, 10,000 and 15,000 Hz, `m = 0.3` | Within 0.25 dB of `−10·log10(1 + (2πfτ)²)` | At most 0.17 dB off |
 | T6 | Stereo multiplex, tone of 0.9 on the left only | Level 0.405 within 0.1 dB. SINAD at least 60 dB | 0.405 and 71.2 dB |
-| T7 | The same bytes in one block, in blocks of 2, of 9,998 and of random even sizes | Same count. Every audio sample and measurement within 1e-5, and spectrum level within 0.01 dB where above −100 dB | |
+| T7 | The same bytes in one block, in blocks of 2, of 9,998 and of random even sizes | Same count. Every audio sample within 1e-5, `channelPower` within 0.001 dB, `carrierOffset` within 0.1 Hz, and every spectrum level above −100 dB within 0.01 dB | |
 | T8 | Stereo multiplex with `L = −R`, 3,000 Hz at 0.9 | Audio at most −70 dB RMS relative to 1.0 | −80.7 dB |
 | T9 | A second station 200,000 Hz away and 20 dB stronger, amplitudes 0.05 and 0.5, its tone 2,500 Hz | Level 0.9 within 0.1 dB. SINAD at least 50 dB | 55.3 dB |
 | T10 | Noise 20 and 30 dB below the carrier in 200 kHz, amplitude 0.25 | SINAD within 1 dB of theory, below | 44.7 and 54.7 dB. Theory 44.7 and 54.7 |
 | T11 | An unmodulated carrier, from the first sample | No audio sample above 0.001, so no click at the start | 0.00008 or less |
-| T12 | Every byte 127 at offset 0, all-zero floats, and an empty block | Finite output everywhere. The first two give silence. All-zero floats give a `channelPower` of −200 and a nil `carrierOffset` | |
+| T12 | Every byte 127 at offset 0, all-zero floats, and an empty block | Finite output everywhere. The first two give audio of at most 1e-6. All-zero floats give a `channelPower` of −200 and a nil `carrierOffset` | |
 | T13 | Whole inputs of 0, 1, 49, 50, 51, 99, 339 and 340 samples | `n / 50` audio samples, rounded down. Measurements are nil up to 339 and present at 340 | |
 | T14 | Spectrum of a tone of amplitude 0.5 at bin 2,560, given as floats | Peak in bin 2,560 at −6.02 dB within 0.05, neighbors 6.02 dB lower within 0.05, `frequency(ofBin: 2560)` is +300,000 | −6.02, and 6.02 lower |
 | T15 | Spectrum of noise of standard deviation 0.1 on I and Q | Mean power −51.35 dB within 0.2 | −51.37 |
@@ -346,8 +352,11 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T25 | Removing the temporary directory fails, after a publish and after a failure | The warning. The output stays, with code 0, or the original failure code stays | |
 | T26 | The tool: every row of the failure table that a test can cause, including a pipe as input | Right code and message, without waiting. No output or temporary file left. An existing output is unchanged | |
 | T27 | Failures inside a folder with a distinctive name, one of them with a line break in the file name | The folder's name appears in neither output stream. Each message is one line | |
+| T28 | Measurements over a change: 0.3 seconds of amplitude 0.5 at +10,000 Hz, then 0.2 seconds of amplitude 0.25 at −4,000 Hz, with continuous phase. Read them after the first part and after both. Repeat with blocks of 100,001 samples | First −6.02 dBFS and +10,000 Hz, then −7.57 dBFS and +4,400 Hz, within 0.05 dB and 20 Hz | −6.02 and 10,000.0, then −7.57 and 4,400.3 |
+| T29 | An input of about 0.1 seconds, with an odd size, delivered in reads of 1, 3, 99 and random odd sizes, so that the header and samples are split | The same audio, report and warnings as a normal decode, apart from the speed | |
+| T30 | The temporary WAV cut short after `close()` and before the check | Exit code 74. No output file | |
 
-T21 to T25 need the tool's steps to be separate internal functions, with internal hooks that tests can set for the moment before publishing and for removing the temporary directory.
+T21 to T25, T29 and T30 need the tool's steps to be separate internal functions, with internal hooks that tests can set for reading, for the moments before checking and before publishing, and for removing the temporary directory.
 
 For T10, theory comes from the standard result that noise after FM demodulation rises with the square of frequency ([S6](#sources)). With carrier-to-noise ratio `R` as a plain ratio in 200 kHz, and `H` the audio filter's response:
 
@@ -375,9 +384,9 @@ Write the failing tests first at each step, and run `swift run ci` at the end of
 
 1. The targets, the CI rule and `KirtleTestSignals`, tested by checking the FM formula against a hand-computed case.
 2. Conversion, filters and shift: T1, T2.
-3. Demodulation, de-emphasis and the receiver: T3 to T13 and T17, leaving out T7's spectrum part.
+3. Demodulation, de-emphasis and the receiver: T3 to T13, T17 and T28, leaving out T7's spectrum part.
 4. The spectrum: T14 to T16 and the rest of T7.
-5. The tool: T18 to T27.
+5. The tool: T18 to T27, T29 and T30.
 6. Measure speed, then write decision 6.
 7. Update `README.md` (what works), `AGENTS.md` (where things are), `docs/RUNBOOK.md` (how to use the tool), `SECURITY.md` (recordings are untrusted) and `CHANGELOG.md`.
 

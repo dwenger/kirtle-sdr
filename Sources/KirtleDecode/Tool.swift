@@ -194,7 +194,9 @@ func withPublishedFile<Result>(
     case 0: return (result, .now)
     case EEXIST: throw ToolFailure(73, .outputTaken, errno: error)
     case ENOTSUP: throw ToolFailure(73, .publishUnsupported, errno: error)
-    default: throw ToolFailure(74, .publishFailed, errno: error)
+    default:
+        try checkOutput(output)
+        throw ToolFailure(74, .publishFailed, errno: error)
     }
 }
 

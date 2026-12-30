@@ -22,9 +22,9 @@ enum Policy {
         var problems: [String] = []
         var checkedEntitlements = false
         for path in paths {
-            if let name = path.split(separator: "/").last,
+            if let name = path.unicodeScalars.split(separator: "/").last,
                let period = name.lastIndex(of: "."),
-               recordingExtensions.contains(name[name.index(after: period)...].lowercased()) {
+               recordingExtensions.contains(String(name[name.index(after: period)...]).lowercased()) {
                 problems.append("\(path): recording files are not allowed")
                 continue
             }
@@ -54,7 +54,7 @@ enum Policy {
 
     private static func containsSymbolicLink(_ path: String, root: URL) -> Bool {
         var location = root
-        for component in path.split(separator: "/") {
+        for component in path.unicodeScalars.split(separator: "/") {
             location.append(path: String(component))
             var status = stat()
             if lstat(location.path, &status) == 0, status.st_mode & S_IFMT == S_IFLNK {
@@ -75,7 +75,7 @@ enum Policy {
                 found.append("missing the MPL 2.0 notice")
             }
             if contents.contains(/^\s*(?:@\w+\s+)*(?:\w+\s+)?import\s+(?:\w+\s+)?IOKit\.usb/.anchorsMatchLineEndings()) { found.append("the older USB library is not allowed") }
-            if !path.hasPrefix(usbLayer), contents.contains(/^\s*(?:@\w+\s+)*(?:\w+\s+)?import\s+(?:\w+\s+)?(?:AccessoryAccess|IOKit|IOUSBHost)\b/.anchorsMatchLineEndings()) {
+            if !path.utf8.starts(with: usbLayer.utf8), contents.contains(/^\s*(?:@\w+\s+)*(?:\w+\s+)?import\s+(?:\w+\s+)?(?:AccessoryAccess|IOKit|IOUSBHost)\b/.anchorsMatchLineEndings()) {
                 found.append("USB frameworks belong in \(usbLayer) only")
             }
         }

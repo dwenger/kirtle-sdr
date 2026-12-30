@@ -194,10 +194,23 @@ struct KirtleDecodeTests {
                 #expect(result.code == 0)
                 #expect(result.err.filter { progress.contains($0) } == progress)
                 if length < 680 { #expect(result.err == progress) }
-                let text = result.out.joined()
-                #expect(text.contains("Channel    not measured") == (length < 680))
-                #expect(text.contains("Carrier    not measured") == (length < 680))
-                #expect(text.contains("Spectrum   not measured") == (length < 163_840))
+                let lines = result.out.joined(separator: "\n").split(separator: "\n")
+                let channel = try #require(lines.first { $0.hasPrefix("Channel    ") })
+                let carrier = try #require(lines.first { $0.hasPrefix("Carrier    ") })
+                let spectrum = try #require(lines.first { $0.hasPrefix("Spectrum   ") })
+                if length < 680 {
+                    #expect(channel == "Channel    not measured")
+                    #expect(carrier == "Carrier    not measured")
+                } else {
+                    #expect(channel.wholeMatch(of: /Channel    -?[0-9]+\.[0-9] dBFS/) != nil)
+                    #expect(carrier.wholeMatch(of: /Carrier    [+-][0-9,]+ Hz from the chosen offset/) != nil)
+                }
+                if length < 163_840 {
+                    #expect(spectrum == "Spectrum   not measured")
+                } else {
+                    #expect(spectrum.wholeMatch(of: /Spectrum   strongest at [+-][0-9,]+ Hz, -?[0-9]+\.[0-9] dBFS \(average of 1 frames\)/) != nil)
+                }
+                print("T20 \(length) bytes: \(channel), \(carrier), \(spectrum)")
             }
         }
     }
@@ -347,6 +360,36 @@ struct KirtleDecodeTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func outputFolderChangesBeforePublish(removeFolder: Bool) throws {
+        try withFolder { folder in
+            let input = folder.appending(path: "input.cu8")
+            let destination = folder.appending(path: "destination")
+            let output = destination.appending(path: "out.wav")
+            let manager = FileManager.default
+            try manager.createDirectory(at: destination, withIntermediateDirectories: false)
+            defer { if !removeFolder { _ = chmod(destination.path, 0o700) } }
+            try Data(tone(count: 5000)).write(to: input)
+            var hooks = DecodeHooks()
+            var temporary: URL?
+            hooks.beforePublish = { file in
+                temporary = file.deletingLastPathComponent()
+                if removeFolder {
+                    try manager.removeItem(at: destination)
+                } else {
+                    try #require(chmod(destination.path, 0o500) == 0)
+                }
+            }
+            let result = run(decode(input, output), hooks)
+            let error = String(cString: strerror(removeFolder ? ENOENT : EACCES))
+            #expect(result.code == 73)
+            #expect(result.err.last == "The output folder is missing or cannot be written. Choose another location. (\(error))")
+            #expect(!manager.fileExists(atPath: output.path))
+            let directory = try #require(temporary)
+            #expect(!manager.fileExists(atPath: directory.path))
+        }
+    }
+
     @Test func t25CleanupFailure() throws {
         try withFolder { folder in
             let input = folder.appending(path: "input.cu8")
@@ -376,9 +419,13 @@ struct KirtleDecodeTests {
             let input = folder.appending(path: "input.cu8")
             let output = folder.appending(path: "out.wav")
             let raw = folder.appending(path: "out.cu8")
-            for size: Int64 in [207_359_999_999, 207_360_000_000, 207_360_000_001] {
-                #expect(((try? checkInputSize(size)) != nil) == (size <= 207_360_000_000))
+            try checkInputSize(207_359_999_999)
+            try checkInputSize(207_360_000_000)
+            let tooLong = #expect(throws: ToolFailure.self) {
+                try checkInputSize(207_360_000_001)
             }
+            #expect(tooLong?.code == 65)
+            #expect(tooLong.map { String(localized: $0.message) } == "The input exceeds 12 hours. Choose a shorter recording.")
             for seconds in [1, 600] {
                 for offset in [-1_100_000, 1_100_000] {
                     _ = try readArguments(generate(raw, seconds: seconds, offset: offset))

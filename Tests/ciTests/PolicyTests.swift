@@ -17,6 +17,7 @@ private let notice = "// This Source Code Form is subject to the terms of the Mo
 func usbFrameworksStayInTheirLayer(framework: String) {
     let contents = notice + "import \(framework)\n"
     #expect(Policy.violations(path: "Sources/KirtleUSB/A.swift", contents: contents).isEmpty)
+    #expect(Policy.violations(path: "Sources/KirtleUSB/\u{0301}A.swift", contents: contents).isEmpty)
     #expect(Policy.violations(path: "Sources/KirtleUI/A.swift", contents: contents).count == 1)
 }
 
@@ -49,7 +50,7 @@ func usbFrameworksStayInTheirLayer(framework: String) {
 
 @Test func fileNamesAreCheckedBeforeReading() throws {
     try withPolicyFolder { root in
-        let rejected = ["a/B.WAV", ".wav", "x.sigmf-data"]
+        let rejected = ["a/B.WAV", ".wav", "x.sigmf-data", "x\u{0600}.wav"]
         let allowed = ["docs/mywav", "wav/notes.md", "iq.swift"]
         for path in rejected + allowed { try fixture(path, in: root) }
         var read: [String] = []
@@ -66,12 +67,13 @@ func usbFrameworksStayInTheirLayer(framework: String) {
 @Test func linksAreCheckedBeforeReadingOrFollowing() throws {
     try withPolicyFolder { root in
         try fixture("ordinary/notes.txt", in: root)
+        try fixture("ordinary/\u{0301}notes.txt", in: root)
         try fixture("empty.cu8", in: root)
         for (path, target) in [("fixture.txt", "empty.cu8"), ("broken.txt", "absent.txt"), ("alias", "ordinary")] {
             try FileManager.default.createSymbolicLink(
                 atPath: root.appending(path: path).path, withDestinationPath: target)
         }
-        let rejected = ["fixture.txt", "broken.txt", "alias/notes.txt"]
+        let rejected = ["fixture.txt", "broken.txt", "alias/notes.txt", "alias/\u{0301}notes.txt"]
         let problems = try Policy.checkFiles(rejected, root: root) { _ in
             Issue.record("A rejected path reached the reader")
             return Data()

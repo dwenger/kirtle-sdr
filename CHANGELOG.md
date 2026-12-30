@@ -9,4 +9,5 @@ This project follows [semantic versioning](https://semver.org).
 - A sandboxed Mac app that finds an attached RTL-SDR Blog V4, opens it and shows its state.
 - A single USB layer built on Accessory Access and IOUSBHost.
 - Checks written in Swift, run with `swift run ci`.
+- Protection for the main branch, version tags and releases, with GitHub Actions turned off.
 - User guide, runbook, security notes, decisions and rules for contributors.

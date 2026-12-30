@@ -1,6 +1,6 @@
 # A launcher only. Every check is Swift code in Sources/ci, and `swift run ci` runs the same checks on a Mac.
-# Started by hand, on a Mac runner this project controls. Never add a pull_request trigger while the runner
-# is self-hosted: it would let a stranger's pull request run code on that Mac (docs/adr/0005-swift-ci.md).
+# GitHub Actions is turned off for this repository. Never add a push or pull_request trigger: it could let a
+# stranger's pull request run code on a self-hosted Mac (docs/adr/0005-swift-ci.md).
 name: CI
 on: workflow_dispatch
 permissions:

@@ -2,7 +2,7 @@
 
 ## Report a problem
 
-Please report security problems privately through [GitHub security advisories](https://github.com/dwenger/kirtle-sdr/security/advisories/new), not in a public issue. If that page isn't available, open an issue that asks for a private contact and leaves out the details.
+Please report security problems privately through [GitHub security advisories](https://github.com/dwenger/kirtle-sdr/security/advisories/new), not in a public issue.
 
 There is no release yet, so fixes go to the `main` branch only.
 
@@ -26,6 +26,9 @@ Treat everything a USB device sends as untrusted. Check lengths and values befor
 
 ## The repository
 
+- `main` changes only through pull requests. Nobody can force-push to it or delete it, the owner included. Version tags and published releases can't be changed.
+- GitHub Actions is off, so a pull request can't run code on anyone's machine.
+- GitHub scans for leaked secrets, blocks pushes that contain them and reports known problems in dependencies.
 - No third-party code runs in the app. The only outside dependency is GitHub's checkout action, pinned to a commit.
 - `swift run ci` rejects signing teams, personal email addresses and local paths in tracked files.
 - Never commit certificates, provisioning profiles, keys or `App/Local.xcconfig`.

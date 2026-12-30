@@ -273,7 +273,7 @@ These thresholds are design choices, not standards.
 swift run -c release kirtle-decode generate test.cu8 --seconds 60 --offset 300000
 ```
 
-Writes a synthetic recording to try the decoder on, as raw `cu8` bytes. The output name must end in `.cu8`. Steps 4 to 7 above apply to it too, with these differences for a raw file: write it with `write`, continuing after a partial write and retrying `EINTR`, treat a failed `write`, `fsync` or `close` as exit code 74, and confirm the size with `stat` instead of reopening it as audio. Both options are required: `--seconds` is a whole number from 1 to 600, and `--offset` has the same range as in decode. The signal is the stereo multiplex in section 10 with amplitude 0.5, no pre-emphasis and no noise. Its left and right channels both play an 800 Hz tone for one second, then 1,200 Hz for the next, repeating, at 0.5. Someone listening to the decoded file should hear two clean alternating tones, with no hiss, clicks or whistle.
+Writes a synthetic recording to try the decoder on, as raw `cu8` bytes. The output name must end in `.cu8`. Steps 4 to 7 above apply to it too, with these differences for a raw file: write it with `write`, continuing after a partial write and retrying `EINTR`, treat a failed `write`, `fsync` or `close` as exit code 74, and confirm the size with `stat` instead of reopening it as audio. Both options are required: `--seconds` is a whole number from 1 to 600, and `--offset` has the same range as in decode. It writes at most 480,000 bytes at a time, prints the same ten progress lines, and ends with the **Wrote** line of the report, such as `Wrote      test.cu8, 60.0 s`. The signal is the stereo multiplex in section 10 with amplitude 0.5, no pre-emphasis and no noise. Its left and right channels both play an 800 Hz tone for one second, then 1,200 Hz for the next, repeating, at 0.5. Someone listening to the decoded file should hear two clean alternating tones, with no hiss, clicks or whistle.
 
 ### Failures
 
@@ -329,10 +329,10 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T1 | All 256 byte values convert. Samples with I, Q, both or neither at 0 or 255 | Exact formula within 1e-6. Each saturated sample counts once | |
 | T2 | Both filters' response, summed directly from the taps. Channel filter: every 100 Hz from 0 to 1,200,000, and every 10 Hz from 95,000 to 105,000 and from 135,000 to 145,000. Audio filter: every 10 Hz from 0 to 120,000 | The table in section 5. Symmetric. Sum is 1 within 1e-6 | −80.1 and −79.3 dB |
 | T3 | Level at 1,000, 10,000 and 15,000 Hz, at offsets 0, +300,000, −250,000 and +1,000,000 | 0.9 within 0.1 dB. SINAD at least 70 dB | At most 0.06 dB off. 77.8 dB or better |
-| T4 | Steady deviation of +10,000 Hz, then −10,000 Hz | Audio +0.13333 and −0.13333, within 0.0005. `carrierOffset` within 10 Hz. `channelPower` −6.02 dBFS within 0.05 | 0.13333 |
+| T4 | Two separate recordings, each with a new receiver, at a steady deviation of +10,000 Hz and of −10,000 Hz | Audio +0.13333 and −0.13333, within 0.0005. `carrierOffset` +10,000 and −10,000 Hz, within 10 Hz. `channelPower` −6.02 dBFS within 0.05 | 0.13333 |
 | T5 | De-emphasis 50 and 75 at 400, 1,000, 5,000, 10,000 and 15,000 Hz, `m = 0.3` | Within 0.25 dB of `−10·log10(1 + (2πfτ)²)` | At most 0.17 dB off |
 | T6 | Stereo multiplex, tone of 0.9 on the left only | Level 0.405 within 0.1 dB. SINAD at least 60 dB | 0.405 and 71.2 dB |
-| T7 | The same bytes in one block, in blocks of 2, of 9,998 and of random even sizes | Same count. Every audio sample within 1e-5, `channelPower` within 0.001 dB, `carrierOffset` within 0.1 Hz, and every spectrum level above −100 dB within 0.01 dB | |
+| T7 | The same bytes in one block, in blocks of 2, of 9,998 and of random even sizes, with de-emphasis off, at 50 and at 75. Compare from the very first audio sample | Same count. Every audio sample within 1e-5, `channelPower` within 0.001 dB, `carrierOffset` within 0.1 Hz, and every spectrum level above −100 dB within 0.01 dB | |
 | T8 | Stereo multiplex with `L = −R`, 3,000 Hz at 0.9 | Audio at most −70 dB RMS relative to 1.0 | −80.7 dB |
 | T9 | A second station 200,000 Hz away and 20 dB stronger, amplitudes 0.05 and 0.5, its tone 2,500 Hz | Level 0.9 within 0.1 dB. SINAD at least 50 dB | 55.3 dB |
 | T10 | Noise 20 and 30 dB below the carrier in 200 kHz, amplitude 0.25 | SINAD within 1 dB of theory, below | 44.7 and 54.7 dB. Theory 44.7 and 54.7 |
@@ -340,7 +340,7 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T12 | Every byte 127 at offset 0, all-zero floats, and an empty block | Finite output everywhere. The first two give audio of at most 1e-6. All-zero floats give a `channelPower` of −200 and a nil `carrierOffset` | |
 | T13 | Whole inputs of 0, 1, 49, 50, 51, 99, 339 and 340 samples | `n / 50` audio samples, rounded down. Measurements are nil up to 339 and present at 340 | |
 | T14 | Spectrum of a tone of amplitude 0.5 at bin 2,560, given as floats | Peak in bin 2,560 at −6.02 dB within 0.05, neighbors 6.02 dB lower within 0.05, `frequency(ofBin: 2560)` is +300,000. Then one frame with that tone only in the first of its 20 transforms and zeros in the rest, and again only in the last: peak −19.03 dB within 0.05 | −6.02, and 6.02 lower. −19.03 by arithmetic |
-| T15 | Spectrum of noise of standard deviation 0.1 on I and Q | Mean power −51.35 dB within 0.2 | −51.37 |
+| T15 | Spectrum of noise alone, with no carrier: Gaussian, zero mean, standard deviation 0.1 on each of I and Q, given as floats | The mean over all bins of one frame, taken in linear power and then converted, is −51.35 dB within 0.2 | −51.37 |
 | T16 | Spectrum of all-zero floats, with inputs of 81,919, 81,920 and 245,760 samples | 0, 1 and 3 frames. `firstSample` is 0, 81,920 and 163,840. Every level −200 dB | |
 | T17 | Offsets 1,100,001 and −1,100,001, and an odd byte count | The matching `SignalFailure`. ±1,100,000 is accepted | |
 | T18 | The tool: a round trip through real files, reopened with `AVAudioFile` | 48,000 Hz, mono, 16-bit, right length, expected tone. The ten progress lines in order on standard error, and the report on standard output. The report's numbers are the same under `en_US` and `de_DE`, leaving out the speed | |
@@ -354,10 +354,13 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T26 | The tool: every row of the failure table that a test can cause, including a pipe as input | Right code and message, without waiting. No output or temporary file left. An existing output is unchanged | |
 | T27 | Failures inside a folder with a distinctive name, one of them with a line break in the file name | The folder's name appears in neither output stream. Each message is one line | |
 | T28 | Measurements over a change: 0.3 seconds of amplitude 0.5 at +10,000 Hz, then 0.2 seconds of amplitude 0.25 at −4,000 Hz, with continuous phase. Read them after the first part and after both. Repeat with blocks of 100,001 samples | First −6.02 dBFS and +10,000 Hz, then −7.57 dBFS and +4,400 Hz, within 0.05 dB and 20 Hz | −6.02 and 10,000.0, then −7.57 and 4,400.3 |
-| T29 | An input of about 0.1 seconds, with an odd size, delivered in reads of 1, 3, 99 and random odd sizes, so that the header and samples are split | The converter receives exactly the original bytes in order, always in whole samples, and only the final odd byte is left out. The sample counts, warnings and exit code are identical. Audio differs by at most 1 step of the 16-bit scale, and measurements by at most T7's tolerances | |
+| T29 | An input of about 0.1 seconds, with an odd size, delivered in reads of 1, 3, 99 and random odd sizes, so that the header and samples are split. Record the size of every read asked for | No read asks for more than 480,000 bytes. The converter receives exactly the original bytes in order, always in whole samples, and only the final odd byte is left out. The sample counts, warnings and exit code are identical. Audio differs by at most 1 step of the 16-bit scale, and measurements by at most T7's tolerances | |
 | T30 | The temporary WAV cut short after `close()` and before the check | Exit code 74. No output file | |
+| T31 | The tool: `generate` for 2 seconds at an offset of −250,000 Hz, then decoded by the library at that offset. Fit 0.05 to 0.95 seconds and 1.05 to 1.95 seconds separately | Exit code 0 and exactly 9,600,000 bytes. 800 Hz, then 1,200 Hz, each with a level of 0.45 within 0.1 dB and SINAD of at least 60 dB | 0.45, and 73 dB or better |
+| T32 | `generate` with writes that accept only part of the data, with a write that fails, and with the output name taken before publishing | The same bytes as a normal run. Exit code 74 and no output file. Exit code 73 and the other file unchanged | |
+| T33 | Stage 2 alone, over 5,000,000 samples of 1 + 0j at an offset of 1,099,999 Hz, in blocks of 99,991 | Every output matches the formula, worked out separately in `Double` from the integer `k`, within 1e-6 | |
 
-T18, T21 to T25, T29 and T30 need the tool's steps to be separate internal functions, with internal hooks that tests can set for reading, for the region, for the moments before checking and before publishing, and for removing the temporary directory.
+T18, T21 to T25 and T29 to T32 need the tool's steps to be separate internal functions, with internal hooks that tests can set for reading, for writing the raw file, for the region, for the moments before checking and before publishing, and for removing the temporary directory.
 
 For T10, theory comes from the standard result that noise after FM demodulation rises with the square of frequency ([S6](#sources)). With carrier-to-noise ratio `R` as a plain ratio in 200 kHz, and `H` the audio filter's response:
 
@@ -384,10 +387,10 @@ Tracked files must not include recordings. In `Sources/ci`, reject any path that
 Write the failing tests first at each step, and run `swift run ci` at the end of each.
 
 1. The targets, the CI rule and `KirtleTestSignals`, tested by checking the FM formula against a hand-computed case.
-2. Conversion, filters and shift: T1, T2.
+2. Conversion, filters and shift: T1, T2, T33.
 3. Demodulation, de-emphasis and the receiver: T3 to T13, T17 and T28, leaving out T7's spectrum part.
 4. The spectrum: T14 to T16 and the rest of T7.
-5. The tool: T18 to T27, T29 and T30.
+5. The tool: T18 to T27 and T29 to T32.
 6. Measure speed, then write decision 6.
 7. Update `README.md` (what works), `AGENTS.md` (where things are), `docs/RUNBOOK.md` (how to use the tool), `SECURITY.md` (recordings are untrusted) and `CHANGELOG.md`.
 

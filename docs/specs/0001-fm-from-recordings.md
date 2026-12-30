@@ -271,6 +271,8 @@ Print only the file name, never the full path, so that a pasted report doesn't r
 3. If it misses the budget, stop and report the time spent in each stage. Don't add threads or change the design on your own.
 4. Write the result into a new decision, `docs/adr/0006-signal-processing.md`: Accelerate from Swift, why, and the measured speed.
 
+Measure speed on a Mac only, never as a test in `swift run ci`. GitHub's runner is shared, so its speed varies. The whole CI job must finish within the workflow's 20-minute limit. If the new tests bring it close, say so, and leave the workflow alone.
+
 ## 10. Proof that it works
 
 ### Where test signals come from
@@ -346,7 +348,7 @@ Write the failing tests first at each step, and run `swift run ci` at the end of
 
 ## 13. Done when
 
-- [ ] Every test above passes, and `swift run ci` ends with `All checks passed.`
+- [ ] Every test above passes, `swift run ci` ends with `All checks passed.` on a Mac, and the **ci** check passes on GitHub.
 - [ ] The measured speed meets the budget, or the owner has decided what to do.
 - [ ] The owner has listened to a decoded `generate` file and heard two clean tones.
 - [ ] The documents in step 7 match the code.

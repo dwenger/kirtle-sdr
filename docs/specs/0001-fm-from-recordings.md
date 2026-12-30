@@ -109,9 +109,11 @@ Each output therefore appears as soon as its `D` inputs have arrived. The taps a
 
 `d[m] = arg(y[m] · conj(y[m − 1])) · 240000 / (2π · 75000)`
 
-`arg` is the angle from −π to +π. A deviation of +75 kHz, the maximum in the standard ([S1](#sources)), gives +1.0.
+`arg` is the angle, greater than −π and at most +π. A deviation of +75 kHz, the maximum in the standard ([S1](#sources)), gives +1.0.
 
 Where `y[m] · conj(y[m − 1])` is exactly zero, set `d[m]` to 0. Its angle has no meaning, and a signed zero could otherwise give ±π.
+
+Where the product has a negative real part and an imaginary part of zero, set `d[m]` to +1.6, whichever sign that zero has. `vDSP_zvphas` can return −π there.
 
 Also set `d[0]` to `d[32]` to 0. Counting from 0, `y[32]` is the first channel sample whose filter is full of real input, so `d[33]` is the first value computed from two such samples. Before that the phase can jump by half a turn, which would be heard as a click.
 
@@ -322,7 +324,7 @@ Once the generated signals pass, the owner may also decode a recording made on t
 
 ### Tests
 
-Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,000 Hz, a 1,000 Hz tone at `m = 0.9`, de-emphasis off, converted to bytes, with the first 2,400 audio samples ignored. Fit a sine of the known frequency plus a constant by least squares. **Level** is the fitted amplitude, and **SINAD** is the tone's power over the power of everything left after the fit.
+Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,000 Hz, a 1,000 Hz tone at `m = 0.9`, de-emphasis off, converted to bytes, with the first 2,400 audio samples ignored. A test that runs the tool's decode uses `--deemphasis 75` instead, because the tool has no off setting, and expects T5's level for it. Fit a sine of the known frequency plus a constant by least squares. **Level** is the fitted amplitude, and **SINAD** is the tone's power over the power of everything left after the fit.
 
 | # | Test | Pass | Model |
 |---|---|---|---|
@@ -343,7 +345,7 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T15 | Spectrum of noise alone, with no carrier: Gaussian, zero mean, standard deviation 0.1 on each of I and Q, given as floats | The mean over all bins of one frame, taken in linear power and then converted, is −51.35 dB within 0.2 | −51.37 |
 | T16 | Spectrum of all-zero floats, with inputs of 81,919, 81,920 and 245,760 samples | 0, 1 and 3 frames. `firstSample` is 0, 81,920 and 163,840. Every level −200 dB | |
 | T17 | Offsets 1,100,001 and −1,100,001, and an odd byte count | The matching `SignalFailure`. ±1,100,000 is accepted | |
-| T18 | The tool: a round trip through real files, reopened with `AVAudioFile` | 48,000 Hz, mono, 16-bit, right length, expected tone. The ten progress lines in order on standard error, and the report on standard output. The report's numbers are the same under `en_US` and `de_DE`, leaving out the speed | |
+| T18 | The tool: a round trip through real files, reopened with `AVAudioFile` | 48,000 Hz, mono, 16-bit, right length, expected tone. The ten progress lines in order on standard error, and the report on standard output. Apart from the speed, every value in the report is the one the library gives for the same bytes, rounded as shown in section 8. The report's numbers are the same under `en_US` and `de_DE`, leaving out the speed | |
 | T19 | Conversion to 16 bits of −1.5, −1, −0.5, 0, 0.5, 1 and 1.5 | −32767, −32767, −16384, 0, 16384, 32767 and 32767, with 2 samples limited | |
 | T20 | The tool: inputs of 100, 660, 680, 163,838 and 163,840 bytes | Exit code 0. Channel is measured from 680 bytes, Spectrum from 163,840 | |
 | T21 | The report's spectrum average, over two frames where one bin is at 0 and −20 dB, and over a tie | −2.97 dB within 0.01. The lower frequency wins the tie | |
@@ -356,9 +358,19 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T28 | Measurements over a change: 0.3 seconds of amplitude 0.5 at +10,000 Hz, then 0.2 seconds of amplitude 0.25 at −4,000 Hz, with continuous phase. Read them after the first part and after both. Repeat with blocks of 100,001 samples | First −6.02 dBFS and +10,000 Hz, then −7.57 dBFS and +4,400 Hz, within 0.05 dB and 20 Hz | −6.02 and 10,000.0, then −7.57 and 4,400.3 |
 | T29 | An input of about 0.1 seconds, with an odd size, delivered in reads of 1, 3, 99 and random odd sizes, so that the header and samples are split. Record the size of every read asked for | No read asks for more than 480,000 bytes. The converter receives exactly the original bytes in order, always in whole samples, and only the final odd byte is left out. The sample counts, warnings and exit code are identical. Audio differs by at most 1 step of the 16-bit scale, and measurements by at most T7's tolerances | |
 | T30 | The temporary WAV cut short after `close()` and before the check | Exit code 74. No output file | |
-| T31 | The tool: `generate` for 2 seconds at an offset of −250,000 Hz, then decoded by the library at that offset. Fit 0.05 to 0.95 seconds and 1.05 to 1.95 seconds separately | Exit code 0 and exactly 9,600,000 bytes. 800 Hz, then 1,200 Hz, each with a level of 0.45 within 0.1 dB and SINAD of at least 60 dB | 0.45, and 73 dB or better |
+| T31 | The tool: `generate` for 2 seconds at an offset of −250,000 Hz, then decoded by the library at that offset. Fit 0.05 to 0.95 seconds and 1.05 to 1.95 seconds separately. Then check the file's own samples, below | Exit code 0 and exactly 9,600,000 bytes. The ten progress lines, and `2.0 s` in the **Wrote** line. 800 Hz, then 1,200 Hz, each with a level of 0.45 within 0.1 dB and SINAD of at least 60 dB | 0.45, and 73 dB or better |
 | T32 | `generate` with writes that accept only part of the data, with a write that fails, and with the output name taken before publishing | The same bytes as a normal run. Exit code 74 and no output file. Exit code 73 and the other file unchanged | |
 | T33 | Stage 2 alone, over 5,000,000 samples of 1 + 0j at an offset of 1,099,999 Hz, in blocks of 99,991 | Every output matches the formula, worked out separately in `Double` from the integer `k`, within 1e-6 | |
+| T34 | The tool: one recording of a 10,000 Hz tone at `m = 0.3`, decoded with `--deemphasis 50` and again with 75 | Levels in the two WAV files within 0.25 dB of T5's formula, which is 0.3 lowered by 10.36 dB and by 13.66 dB | 10.43 and 13.73 dB lower |
+| T35 | The angle step of stage 4 on its own, given the products 1, j, −j, −1 + 0j and −1 − 0j, and zero with every combination of signs | 0, 0.8, −0.8, 1.6, 1.6 and 0, within 1e-6 | |
+
+T31 also proves that the generated file holds the whole multiplex, which the receiver is built to remove. In the test itself, without `KirtleTestSignals` or `KirtleDSP`:
+
+1. Convert the bytes to `Double` samples `x[n] = (byte − 127.5) / 127.5`, and undo the offset: `z[n] = x[n] · e^(+j2π·((n · 250000) mod 2400000) / 2400000)`.
+2. The mean of `|z[n]|` must be 0.5 within 0.002.
+3. Compute `m[n] = arg(z[n] · conj(z[n − 1])) · 2400000 / (2π · 75000)`.
+4. Over each of the two intervals, fit `m[n]` by least squares with a constant and a sine and cosine at the tone's frequency, 19,000, 38,000 and 57,000 Hz together.
+5. The amplitudes must be 0.45, 0.09, 0 and 0.03, each within 0.001. The model gives 0.4500, 0.0900, 0.0000 and 0.0300.
 
 T18, T21 to T25 and T29 to T32 need the tool's steps to be separate internal functions, with internal hooks that tests can set for reading, for writing the raw file, for the region, for the moments before checking and before publishing, and for removing the temporary directory.
 
@@ -374,7 +386,7 @@ The **Model** column comes from a separate throwaway model of this page's formul
 
 ### One new CI rule
 
-Tracked files must not include recordings. In `Sources/ci`, reject any path that ends in `cu8`, `cs8`, `cs16`, `cf32`, `iq`, `sigmf`, `sigmf-data`, `wav`, `caf`, `aif`, `aiff`, `mp3`, `m4a` or `flac`, in any letter case. `checkPolicy()` skips files that aren't text before it calls `Policy.violations`, so check the path before that. Test the rule, and add those endings to `.gitignore`.
+Tracked files must not include recordings. In `Sources/ci`, reject any path whose file name contains a period and has, after its last period, exactly one of these extensions: `cu8`, `cs8`, `cs16`, `cf32`, `iq`, `sigmf`, `sigmf-data`, `wav`, `caf`, `aif`, `aiff`, `mp3`, `m4a` or `flac`, in any letter case. `checkPolicy()` skips files that aren't text before it calls `Policy.violations`, so check the path before that. Test that `a/B.WAV`, `.wav` and `x.sigmf-data` are rejected, and that `docs/mywav`, `wav/notes.md` and `iq.swift` are allowed. Add each extension to `.gitignore` in the form `*.wav`.
 
 ## 11. Security and privacy
 
@@ -388,9 +400,9 @@ Write the failing tests first at each step, and run `swift run ci` at the end of
 
 1. The targets, the CI rule and `KirtleTestSignals`, tested by checking the FM formula against a hand-computed case.
 2. Conversion, filters and shift: T1, T2, T33.
-3. Demodulation, de-emphasis and the receiver: T3 to T13, T17 and T28, leaving out T7's spectrum part.
+3. Demodulation, de-emphasis and the receiver: T3 to T13, T17, T28 and T35, leaving out T7's spectrum part.
 4. The spectrum: T14 to T16 and the rest of T7.
-5. The tool: T18 to T27 and T29 to T32.
+5. The tool: T18 to T27, T29 to T32 and T34.
 6. Measure speed, then write decision 6.
 7. Update `README.md` (what works), `AGENTS.md` (where things are), `docs/RUNBOOK.md` (how to use the tool), `SECURITY.md` (recordings are untrusted) and `CHANGELOG.md`.
 

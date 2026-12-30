@@ -284,12 +284,12 @@ Every failure prints one line to standard error that says what happened and what
 | Exit code | When |
 |---|---|
 | 0 | Success, with or without warnings |
-| 64 | A wrong or missing argument. After the one line, also print the usage |
+| 64 | A wrong, missing, repeated or unknown argument. After the one line, also print the usage |
 | 65 | The input is empty, shorter than one audio sample (100 bytes), longer than 12 hours (207,360,000,000 bytes, which keeps the WAV under its 4 GB limit), or starts with `RIFF` or `RF64` ("This looks like a WAV file. The tool needs raw 8-bit samples.") |
 | 66 | The input is missing, unreadable or not a regular file |
 | 70 | Something the library reports that the checks above should have prevented |
 | 73 | The output already exists, its folder is missing or not writable, a temporary folder can't be made for it, or the disk doesn't support a safe publish |
-| 74 | Reading or writing failed partway, including a file that shrank or a full disk. Include the system's error, as described below |
+| 74 | Reading or writing failed partway, including a file that shrank or a full disk, or the publish failed for a reason not listed under 73. Include the system's error, as described below |
 
 Never print a full path or a folder name, so that a pasted report doesn't reveal someone's folders. This rule wins over every other:
 
@@ -341,7 +341,7 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T11 | An unmodulated carrier, from the first sample | No audio sample above 0.001, so no click at the start | 0.00008 or less |
 | T12 | Every byte 127 at offset 0, all-zero floats, and an empty block | Finite output everywhere. The first two give audio of at most 1e-6. All-zero floats give a `channelPower` of −200 and a nil `carrierOffset` | |
 | T13 | Whole inputs of 0, 1, 49, 50, 51, 99, 339 and 340 samples | `n / 50` audio samples, rounded down. Measurements are nil up to 339 and present at 340 | |
-| T14 | Spectrum of a tone of amplitude 0.5 at bin 2,560, given as floats | Peak in bin 2,560 at −6.02 dB within 0.05, neighbors 6.02 dB lower within 0.05, `frequency(ofBin: 2560)` is +300,000. Then one frame with that tone only in the first of its 20 transforms and zeros in the rest, and again only in the last: peak −19.03 dB within 0.05 | −6.02, and 6.02 lower. −19.03 by arithmetic |
+| T14 | Spectrum of a tone of amplitude 0.5 at bin 2,560, given as floats | Peak in bin 2,560 at −6.02 dB within 0.05, neighbors 6.02 dB lower within 0.05, `frequency(ofBin: 2560)` is +300,000. Then 20 separate frames, each with that tone in only one of its 20 transforms, a different one each time, and zeros in the rest: peak −19.03 dB within 0.05 in every one | −6.02, and 6.02 lower. −19.03 by arithmetic |
 | T15 | Spectrum of noise alone, with no carrier: Gaussian, zero mean, standard deviation 0.1 on each of I and Q, given as floats | The mean over all bins of one frame, taken in linear power and then converted, is −51.35 dB within 0.2 | −51.37 |
 | T16 | Spectrum of all-zero floats, with inputs of 81,919, 81,920 and 245,760 samples | 0, 1 and 3 frames. `firstSample` is 0, 81,920 and 163,840. Every level −200 dB | |
 | T17 | Offsets 1,100,001 and −1,100,001, and an odd byte count | The matching `SignalFailure`. ±1,100,000 is accepted | |
@@ -353,16 +353,20 @@ Unless a row says otherwise: 0.5 seconds of signal, amplitude 0.5, offset +300,0
 | T23 | The input during a decode: bytes added, the file cut short, and the path replaced by another file | Added bytes ignored. Exit code 74 for a cut file. The original file's audio after a replacement | |
 | T24 | The output name taken after the first checks and before publishing | Exit code 73. The other file's contents unchanged | |
 | T25 | Removing the temporary directory fails, after a publish and after a failure | The warning. The output stays, with code 0, or the original failure code stays | |
-| T26 | The tool: every row of the failure table that a test can cause, including a pipe as input | Right code and message, without waiting. No output or temporary file left. An existing output is unchanged | |
+| T26 | The tool: every row of the failure table that a test can cause, for both commands. Include a pipe as input, and these arguments: a missing, repeated or unknown option, a wrong file ending, `--deemphasis 60`, `--offset 1100001`, `--offset 1.5`, `--seconds 0` and `--seconds 601` | Right code and message, without waiting. No output or temporary file left. An existing output is unchanged | |
 | T27 | Failures inside a folder with a distinctive name, one of them with a line break in the file name | The folder's name appears in neither output stream. Each message is one line | |
 | T28 | Measurements over a change: 0.3 seconds of amplitude 0.5 at +10,000 Hz, then 0.2 seconds of amplitude 0.25 at −4,000 Hz, with continuous phase. Read them after the first part and after both. Repeat with blocks of 100,001 samples | First −6.02 dBFS and +10,000 Hz, then −7.57 dBFS and +4,400 Hz, within 0.05 dB and 20 Hz | −6.02 and 10,000.0, then −7.57 and 4,400.3 |
 | T29 | An input of about 0.1 seconds, with an odd size, delivered in reads of 1, 3, 99 and random odd sizes, so that the header and samples are split. Record the size of every read asked for | No read asks for more than 480,000 bytes. The converter receives exactly the original bytes in order, always in whole samples, and only the final odd byte is left out. The sample counts, warnings and exit code are identical. Audio differs by at most 1 step of the 16-bit scale, and measurements by at most T7's tolerances | |
 | T30 | The temporary WAV cut short after `close()` and before the check | Exit code 74. No output file | |
 | T31 | The tool: `generate` for 2 seconds at an offset of −250,000 Hz, then decoded by the library at that offset. Fit 0.05 to 0.95 seconds and 1.05 to 1.95 seconds separately. Then check the file's own samples, below | Exit code 0 and exactly 9,600,000 bytes. The ten progress lines, and `2.0 s` in the **Wrote** line. 800 Hz, then 1,200 Hz, each with a level of 0.45 within 0.1 dB and SINAD of at least 60 dB | 0.45, and 73 dB or better |
-| T32 | `generate` with writes that accept only part of the data, with a write that fails, and with the output name taken before publishing | The same bytes as a normal run. Exit code 74 and no output file. Exit code 73 and the other file unchanged | |
+| T32 | `generate` in separate runs: writes that accept only part of the data, a write interrupted by `EINTR`, a failure of each of `write`, `fsync` and `close`, a raw file cut short before the size check, and the output name taken before publishing | The first two give the same bytes as a normal run. Each failure and the short file give exit code 74. The taken name gives 73, with the other file unchanged. No run but the first two leaves an output file of its own, and none leaves a temporary folder | |
 | T33 | Stage 2 alone, over 5,000,000 samples of 1 + 0j at an offset of 1,099,999 Hz, in blocks of 99,991 | Every output matches the formula, worked out separately in `Double` from the integer `k`, within 1e-6 | |
-| T34 | The tool: one recording of a 10,000 Hz tone at `m = 0.3`, decoded with `--deemphasis 50` and again with 75 | Levels in the two WAV files within 0.25 dB of T5's formula, which is 0.3 lowered by 10.36 dB and by 13.66 dB | 10.43 and 13.73 dB lower |
+| T34 | The tool: one recording of a 10,000 Hz tone at `m = 0.3` and an offset of −250,000 Hz, decoded with `--deemphasis 50` and again with 75 | Levels in the two WAV files within 0.25 dB of T5's formula, which is 0.3 lowered by 10.36 dB and by 13.66 dB | 10.43 and 13.73 dB lower |
 | T35 | The angle step of stage 4 on its own, given the products 1, j, −j, −1 + 0j and −1 − 0j, and zero with every combination of signs | 0, 0.8, −0.8, 1.6, 1.6 and 0, within 1e-6 | |
+| T36 | An impulse of 1 at input index 0, then 999 zeros, through each filter on its own, in one block and in blocks of 7 | Output `m` is `h[D·m + D − 1]` while that index is below 321, then zero, within 1e-6. That is 32 values for the channel filter and 64 for the audio filter | Exact |
+| T37 | The whole receiver against a plain `Double` version of section 5, written in the test from the formulas without Accelerate or `KirtleDSP`. 120,000 samples, at each de-emphasis setting, compared from the very first audio sample | 2,400 audio samples, each within 1e-5 | 0.0000003 or less |
+| T38 | A decode in separate runs: a read interrupted by `EINTR`, a read that fails, a WAV write that fails, and a publish that fails with `ENOTSUP` and with `EIO` | The first gives the same WAV samples as a normal run. The others give exit codes 74, 74, 73 and 74, with no output file or temporary folder left | |
+| T39 | The tool: a 1,000 Hz tone at `m = 1.2`, decoded with `--deemphasis 75` | The report's count of limited samples equals the number of the library's audio samples above 1 or below −1, and isn't zero | About 6,000 of 24,000 |
 
 T31 also proves that the generated file holds the whole multiplex, which the receiver is built to remove. In the test itself, without `KirtleTestSignals` or `KirtleDSP`:
 
@@ -371,8 +375,9 @@ T31 also proves that the generated file holds the whole multiplex, which the rec
 3. Compute `m[n] = arg(z[n] · conj(z[n − 1])) · 2400000 / (2π · 75000)`.
 4. Over each of the two intervals, fit `m[n]` by least squares with a constant and a sine and cosine at the tone's frequency, 19,000, 38,000 and 57,000 Hz together.
 5. The amplitudes must be 0.45, 0.09, 0 and 0.03, each within 0.001. The model gives 0.4500, 0.0900, 0.0000 and 0.0300.
+6. The constant must be 0 within 0.001, which is 75 Hz, so that a wrong offset fails. The model gives 0.0000.
 
-T18, T21 to T25 and T29 to T32 need the tool's steps to be separate internal functions, with internal hooks that tests can set for reading, for writing the raw file, for the region, for the moments before checking and before publishing, and for removing the temporary directory.
+T18, T21 to T25, T29 to T32 and T38 need the tool's steps to be separate internal functions, with internal hooks that tests can set for reading, for writing, syncing and closing the raw file, for writing the WAV, for the region, for the moments before checking and before publishing, for publishing, and for removing the temporary directory.
 
 For T10, theory comes from the standard result that noise after FM demodulation rises with the square of frequency ([S6](#sources)). With carrier-to-noise ratio `R` as a plain ratio in 200 kHz, and `H` the audio filter's response:
 
@@ -399,10 +404,10 @@ Tracked files must not include recordings. In `Sources/ci`, reject any path whos
 Write the failing tests first at each step, and run `swift run ci` at the end of each.
 
 1. The targets, the CI rule and `KirtleTestSignals`, tested by checking the FM formula against a hand-computed case.
-2. Conversion, filters and shift: T1, T2, T33.
-3. Demodulation, de-emphasis and the receiver: T3 to T13, T17, T28 and T35, leaving out T7's spectrum part.
+2. Conversion, filters and shift: T1, T2, T33 and T36.
+3. Demodulation, de-emphasis and the receiver: T3 to T13, T17, T28, T35 and T37, leaving out T7's spectrum part.
 4. The spectrum: T14 to T16 and the rest of T7.
-5. The tool: T18 to T27, T29 to T32 and T34.
+5. The tool: T18 to T27, T29 to T32, T34, T38 and T39.
 6. Measure speed, then write decision 6.
 7. Update `README.md` (what works), `AGENTS.md` (where things are), `docs/RUNBOOK.md` (how to use the tool), `SECURITY.md` (recordings are untrusted) and `CHANGELOG.md`.
 

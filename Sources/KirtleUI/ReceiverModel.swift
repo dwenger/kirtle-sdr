@@ -119,16 +119,16 @@ public final class ReceiverModel {
             currentID = id
             state = .opening
         case .ready(let dongle) where dongle.id == currentID:
-            if device != dongle { stop() }
+            if device != dongle { stop(reporting: false) }
             device = dongle
             reopen = false
             state = .ready(dongle)
         case .failed(let id, let failure) where id == currentID:
-            stop()
+            stop(reporting: false)
             device = nil
             state = .failed(failure)
         case .detached(let id) where id == currentID:
-            stop()
+            stop(reporting: false)
             currentID = nil
             device = nil
             state = .waitingForDongle
@@ -175,15 +175,16 @@ public final class ReceiverModel {
         active = nil
         await player.stop()
         do { try await radio.stop() } catch { return error }
-        guard await radio.needsReopen else { return nil }
+        guard case .ready(let current) = state, current.radio === radio, await radio.needsReopen else { return nil }
         return USBFailure(step: .start, detail: String(localized: .reopenRadio))
     }
 
-    func stop() {
+    /// A radio that is gone or already failed has nothing more to report.
+    func stop(reporting: Bool = true) {
         invalidate()
         let token = session
         enqueue { [self] in
-            if let error = await self.endPlayback() { await self.report(error, token) }
+            if let error = await self.endPlayback(), reporting { await self.report(error, token) }
         }
     }
 

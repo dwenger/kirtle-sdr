@@ -30,7 +30,12 @@ private actor TestRadio: Radio {
         return RadioStream(encoding: .unsigned12Real, sampleRate: 6000000, stationOffset: -1500000,
                            blocks: AsyncThrowingStream { _ in })
     }
-    func stop() { active = false }
+    var stopFailure: USBFailure?
+    func failStop() { stopFailure = USBFailure(step: .command, detail: "Stop") }
+    func stop() throws(USBFailure) {
+        active = false
+        if let stopFailure { throw stopFailure }
+    }
     func setGain(_ gain: Int) { gains.append(gain) }
 }
 
@@ -149,6 +154,19 @@ private final class Source: DongleSource, Sendable {
         model.handle(.detached(id: 1))
         await model.settled()
         #expect(model.state == .waitingForDongle)
+    }
+
+    @Test(arguments: [false, true]) func A19_stopThatFails(detached: Bool) async {
+        let radio = TestRadio()
+        let model = ReceiverModel(player: TestPlayer())
+        model.handle(.attached(id: 1))
+        model.handle(.ready(Dongle(id: 1, name: "Airspy", radio: radio)))
+        model.listen()
+        await model.settled()
+        await radio.failStop()
+        if detached { model.handle(.detached(id: 1)) } else { model.stop() }
+        await model.settled()
+        #expect(model.state == (detached ? .waitingForDongle : .failed(USBFailure(step: .command, detail: "Stop"))))
     }
 
     @Test(arguments: [false, true]) func A19_stopAfterBrokenLink(detached: Bool) async {

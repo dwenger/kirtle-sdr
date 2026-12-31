@@ -12,11 +12,11 @@ let package = Package(
     ],
     targets: [
         // The only target that may import AccessoryAccess, IOKit or IOUSBHost.
-        .target(name: "KirtleUSB", swiftSettings: strict),
+        .target(name: "KirtleUSB", resources: [.process("Localizable.xcstrings")], swiftSettings: strict),
         .target(
             name: "KirtleUI",
             dependencies: ["KirtleUSB"],
-            resources: [.process("Localizable.xcstrings")],
+            resources: [.process("Localizable.xcstrings"), .copy("Acknowledgements.txt")],
             swiftSettings: strict
         ),
         // Every CI check. Run it with `swift run ci`.

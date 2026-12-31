@@ -13,9 +13,11 @@ public struct USBFailure: Error, Equatable, Sendable {
         case findInterface
         case openInterface
         case findSampleEndpoint
+        case command, unsupported, start, silence
     }
 
     public let step: Step
+    var disconnected = false
     /// The system's own description and code. Never contains a serial number.
     public let detail: String
 
@@ -29,5 +31,6 @@ public struct USBFailure: Error, Equatable, Sendable {
         let code = String(UInt32(truncatingIfNeeded: error.code), radix: 16)
         let reason = error.localizedFailureReason.map { " \($0)" } ?? ""
         self.init(step: step, detail: "\(error.localizedDescription)\(reason) (\(error.domain) 0x\(code))")
+        disconnected = [0xe00002c0, 0xe00002d9].contains(UInt32(truncatingIfNeeded: error.code))
     }
 }

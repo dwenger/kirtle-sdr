@@ -8,6 +8,7 @@ public enum SignalFailure: Error, Equatable, Sendable {
     case offsetOutOfRange(Int)
     case incompleteSample(byteCount: Int)
     case transformUnavailable
+    case unexpectedSample
 }
 
 /// Complex samples with I and Q in separate arrays of equal length.
@@ -62,7 +63,10 @@ struct FrequencyShift {
     let offset: Int
     private var phase = 0
 
-    init(offset: Int) {
+    private let rate: Int
+
+    init(offset: Int, rate: Int = 2_400_000) {
+        self.rate = rate
         self.offset = offset
     }
 
@@ -75,8 +79,8 @@ struct FrequencyShift {
             let end = start + min(240_000, count - start)
             var angles = Array(repeating: Float.zero, count: end - start)
             for index in angles.indices {
-                angles[index] = Float(-2 * Double.pi * Double(phase) / 2_400_000)
-                phase = (phase + offset) % 2_400_000
+                angles[index] = Float(-2 * Double.pi * Double(phase) / Double(rate))
+                phase = (phase + offset) % rate
             }
             var sine = angles
             var cosine = angles
@@ -93,21 +97,22 @@ struct FrequencyShift {
 
 struct FIR {
     let taps: [Float]
-    private let factor: Int
-    private var history = Array(repeating: Float.zero, count: 320)
+    let factor: Int
+    private var history: [Float]
 
-    static var channel: FIR { FIR(rate: 2_400_000, cutoff: 120_000, factor: 10) }
-    static var audio: FIR { FIR(rate: 240_000, cutoff: 17_000, factor: 5) }
+    static var channel: FIR { FMRate.recording.channel }
+    static var audio: FIR { FMRate.recording.audio }
 
-    private init(rate: Double, cutoff: Double, factor: Int) {
+    init(rate: Double, cutoff: Double, factor: Int, radius: Int = 160) {
         self.factor = factor
+        history = Array(repeating: 0, count: radius * 2)
         let beta = 7.85726
         let scale = Self.bessel(beta)
-        let weights = (-160...160).map { index in
+        let weights = (-radius...radius).map { index in
             let distance = Double(abs(index))
             let u = 2 * cutoff * distance / rate
             let sinc = u == 0 ? 1 : sin(Double.pi * u) / (Double.pi * u)
-            let fraction = distance / 160
+            let fraction = distance / Double(radius)
             return sinc * Self.bessel(beta * sqrt(1 - fraction * fraction)) / scale
         }
         let sum = weights.reduce(0, +)

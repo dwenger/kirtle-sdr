@@ -9,7 +9,14 @@ public struct Dongle: Identifiable, Equatable, Sendable {
     /// The product name the dongle reports, such as "Blog V4".
     public let name: String
 
-    public init(id: UInt64, name: String) {
+    public let radio: (any Radio)?
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id && lhs.name == rhs.name
+    }
+
+    public init(id: UInt64, name: String, radio: (any Radio)? = nil) {
+        self.radio = radio
         self.id = id
         self.name = name
     }

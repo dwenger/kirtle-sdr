@@ -57,7 +57,7 @@ extension USBFailure.Step {
         switch self {
         case .listen: .failedListen
         case .openDevice, .openInterface: .failedOpen
-        case .configure, .findInterface, .findSampleEndpoint: .failedSetup
+        case .command, .unsupported, .start, .silence, .configure, .findInterface, .findSampleEndpoint: .failedSetup
         }
     }
 }

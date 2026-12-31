@@ -71,7 +71,7 @@ public actor Playback: Listening {
     }
 
     private func process(_ stream: RadioStream, input: FMRate, deemphasis: Deemphasis,
-                         status: StatusHandler) async throws {
+                         status: @escaping StatusHandler) async throws {
         var converter = RadioConverter(stream.encoding == .unsigned12Real ? .real : .imaginaryFirst)
         var receiver = try FMReceiver(stationOffset: stream.stationOffset, deemphasis: deemphasis, sampleRate: input)
         var samples = 0, clipped = 0, reportedLosses = 0
@@ -91,8 +91,10 @@ public actor Playback: Listening {
                 let measurements = receiver.takeMeasurements()
                 let total = stream.lostBlocks
                 let saturation = Double(converter.saturatedCount - clipped) / Double(samples)
-                await status(SignalStatus(power: measurements.channelPower, saturation: saturation,
-                                          lost: dropped || total > reportedLosses))
+                let report = SignalStatus(power: measurements.channelPower, saturation: saturation,
+                                          lost: dropped || total > reportedLosses)
+                // Don't wait: a busy window must not interrupt the sound.
+                Task { @MainActor in status(report) }
                 samples = 0
                 clipped = converter.saturatedCount
                 reportedLosses = total

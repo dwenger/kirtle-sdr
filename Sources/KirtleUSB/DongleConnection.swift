@@ -86,9 +86,8 @@ actor DongleConnection: RadioLink {
         guard family != .v4, let device else { throw CocoaError(.featureUnsupported) }
         let setup = IOUSBDeviceRequest(bmRequestType: request.direction, bRequest: request.number,
                                        wValue: request.value, wIndex: request.index, wLength: UInt16(request.length))
-        let data = request.length == 0 ? nil : try device.ioData(withCapacity: request.length)
-        data?.length = request.length
-        if !request.payload.isEmpty { data?.setData(Data(request.payload)) }
+        let data = request.length == 0 ? nil : try fixedLength(device.ioData(withCapacity: request.length), request.length)
+        if let data { UnsafeMutableRawBufferPointer(start: data.mutableBytes, count: data.length).copyBytes(from: request.payload) }
         var count = 0
         try device.__send(setup, data: data, bytesTransferred: &count, completionTimeout: 0.5)
         guard count == request.length else { throw CocoaError(.fileReadCorruptFile) }
@@ -103,15 +102,21 @@ actor DongleConnection: RadioLink {
 
     func submit(_ slot: Int, size: Int) throws {
         guard let pipe, let sampleInterface else { throw CocoaError(.featureUnsupported) }
-        let buffer = try buffers[slot] ?? sampleInterface.ioData(withCapacity: size)
+        let buffer = try buffers[slot] ?? fixedLength(sampleInterface.ioData(withCapacity: size), size)
         buffers[slot] = buffer
-        buffer.length = size
         try pipe.enqueueIORequest(with: buffer, completionTimeout: 0) { [weak self] status, count in
             // Return from the framework callback before any abort or destroy, preserving FIFO order.
             self?.queue.async { [weak self] in
                 self?.assumeIsolated { $0.completed(slot, status: status, count: count) }
             }
         }
+    }
+
+    /// IOUSBHostObject.h: changing the length of one of these buffers throws an exception, which
+    /// would end the app. Check it instead.
+    private func fixedLength(_ buffer: NSMutableData, _ length: Int) throws -> NSMutableData {
+        guard buffer.length == length else { throw CocoaError(.featureUnsupported) }
+        return buffer
     }
 
     func copyBytes(_ slot: Int, count: Int) -> [UInt8] {

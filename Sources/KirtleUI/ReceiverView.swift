@@ -66,8 +66,8 @@ private struct Controls: View {
                             .onChange(of: editing) { if !editing { model.tune() } }
                             .frame(minWidth: 70, maxWidth: 100)
                         Text(.mhz)
-                        Button { model.step(-100_000) } label: { Label(.lower, systemImage: "minus") }
-                        Button { model.step(100_000) } label: { Label(.higher, systemImage: "plus") }
+                        Button { model.step(-100_000) } label: { Label(.lower, systemImage: "minus").frame(height: 12) }
+                        Button { model.step(100_000) } label: { Label(.higher, systemImage: "plus").frame(height: 12) }
                     }
                     .labelStyle(.iconOnly)
                 } label: { Text(.station) }

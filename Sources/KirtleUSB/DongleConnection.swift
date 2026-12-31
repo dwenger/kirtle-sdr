@@ -56,7 +56,9 @@ actor DongleConnection: RadioLink {
         let service = try await sampleInterfaceService(of: device.ioService)
         defer { IOObjectRelease(service) }
         let interface: IOUSBHostInterface
-        do { interface = try IOUSBHostInterface(__ioService: service, options: [], queue: queue, interestHandler: nil) }
+        // The framework gets its own queue for completions. Apple warns that destroying from a completion
+        // deadlocks, and this actor destroys the interface from its own queue.
+        do { interface = try IOUSBHostInterface(__ioService: service, options: [], queue: nil, interestHandler: nil) }
         catch { throw USBFailure(step: .openInterface, error: error) }
         sampleInterface = interface
 
@@ -105,7 +107,7 @@ actor DongleConnection: RadioLink {
         let buffer = try buffers[slot] ?? fixedLength(sampleInterface.ioData(withCapacity: size), size)
         buffers[slot] = buffer
         try pipe.enqueueIORequest(with: buffer, completionTimeout: 0) { [weak self] status, count in
-            // Return from the framework callback before any abort or destroy, preserving FIFO order.
+            // Hand over to the actor's queue, in order, before any abort or destroy.
             self?.queue.async { [weak self] in
                 self?.assumeIsolated { $0.completed(slot, status: status, count: count) }
             }

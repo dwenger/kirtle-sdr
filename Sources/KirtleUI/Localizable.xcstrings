@@ -1,13 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "reopenRadio": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The radio must be reopened. Choose Try Again."
+          }
+        }
+      }
+    },
     "attachSteps": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plug in the dongle, click the USB accessory icon in the menu bar, and choose Kirtle SDR for it."
+            "value": "Plug in an Airspy Mini, Airspy R2, Airspy HF+ Discovery or RTL-SDR Blog V4. Click the USB accessory icon in the menu bar and choose Kirtle SDR."
           }
         }
       }
@@ -18,7 +29,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Attach Your Dongle"
+            "value": "Attach Your Radio"
           }
         }
       }
@@ -40,7 +51,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS did not let the app open the dongle. Quit any other app that uses it, then try again."
+            "value": "macOS did not let the app open the radio. Quit any other app that uses it, then try again."
           }
         }
       }
@@ -51,7 +62,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The dongle did not respond as expected. Unplug it, plug it in again, and attach it to Kirtle SDR."
+            "value": "The radio did not respond as expected. Unplug it, plug it in again, and attach it to Kirtle SDR."
           }
         }
       }
@@ -62,7 +73,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Dongle Can’t Be Used"
+            "value": "The Radio Can’t Be Used"
           }
         }
       }
@@ -73,7 +84,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opening the dongle…"
+            "value": "Opening the radio…"
           }
         }
       }
@@ -84,7 +95,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This version can open the dongle. It cannot receive radio yet."
+            "value": "This version can open the RTL-SDR Blog V4 but can’t receive with it yet."
           }
         }
       }
@@ -107,6 +118,303 @@
           "stringUnit": {
             "state": "translated",
             "value": "Try Again"
+          }
+        }
+      }
+    },
+    "badSamples": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The radio sent unexpected samples. Reattach it and try again."
+          }
+        }
+      }
+    },
+    "badFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The audio format couldn’t be set up. Check your sound output and try again."
+          }
+        }
+      }
+    },
+    "audioError": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your sound output and try again. %@"
+          }
+        }
+      }
+    },
+    "failedCommand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A radio command failed. Check the connection and try again."
+          }
+        }
+      }
+    },
+    "unsupportedRadio": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This radio or its sample rates aren’t supported. Attach an Airspy Mini, R2 or HF+ Discovery."
+          }
+        }
+      }
+    },
+    "failedStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening failed. Check the details below and try again."
+          }
+        }
+      }
+    },
+    "stoppedSending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The radio stopped sending."
+          }
+        }
+      }
+    },
+    "station": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Station"
+          }
+        }
+      }
+    },
+    "mhz": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MHz"
+          }
+        }
+      }
+    },
+    "stationHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter 76.0 to 108.0 MHz in steps of 0.05 MHz."
+          }
+        }
+      }
+    },
+    "stationComma": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter 76,0 to 108,0 MHz in steps of 0,05 MHz."
+          }
+        }
+      }
+    },
+    "lower": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lower the station by 0.1 MHz"
+          }
+        }
+      }
+    },
+    "higher": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raise the station by 0.1 MHz"
+          }
+        }
+      }
+    },
+    "region": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region"
+          }
+        }
+      }
+    },
+    "americas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Americas, South Korea"
+          }
+        }
+      }
+    },
+    "elsewhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everywhere else"
+          }
+        }
+      }
+    },
+    "gain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain"
+          }
+        }
+      }
+    },
+    "listen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen"
+          }
+        }
+      }
+    },
+    "stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        }
+      }
+    },
+    "starting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting…"
+          }
+        }
+      }
+    },
+    "signal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal"
+          }
+        }
+      }
+    },
+    "power": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dBFS"
+          }
+        }
+      }
+    },
+    "strong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The signal is too strong."
+          }
+        }
+      }
+    },
+    "lowerGain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The signal is too strong. Lower the gain."
+          }
+        }
+      }
+    },
+    "lost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some sound was lost."
+          }
+        }
+      }
+    },
+    "acknowledgements": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acknowledgements"
+          }
+        }
+      }
+    },
+    "missingNotices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The acknowledgements couldn’t be read. Reinstall the app and try again."
           }
         }
       }

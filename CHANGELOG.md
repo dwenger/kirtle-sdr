@@ -6,6 +6,10 @@ This project follows [semantic versioning](https://semver.org).
 
 ### Added
 
+- Live mono FM controls and audio playback for the Airspy Mini, R2 and HF+ Discovery, tested with generated signals and scripted radios only. Hardware reception is unverified.
+- Station, region, Mini and R2 gain, signal and lost sound indicators, and **Help > Acknowledgements**.
+- A hardware checklist and an exception to the email check for the bundled license notices only.
+
 - A sandboxed Mac app that finds an attached RTL-SDR Blog V4, opens it and shows its state.
 - A single USB layer built on Accessory Access and IOUSBHost.
 - Checks written in Swift, run with `swift run ci`.

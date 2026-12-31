@@ -12,13 +12,14 @@ let package = Package(
     ],
     targets: [
         // The only target that may import AccessoryAccess, IOKit or IOUSBHost.
-        .target(name: "KirtleUSB", swiftSettings: strict),
+        .target(name: "KirtleUSB", resources: [.process("Localizable.xcstrings")], swiftSettings: strict),
         .target(
             name: "KirtleUI",
-            dependencies: ["KirtleUSB"],
-            resources: [.process("Localizable.xcstrings")],
+            dependencies: ["KirtleUSB", "KirtleReceiver"],
+            resources: [.process("Localizable.xcstrings"), .copy("Acknowledgements.txt")],
             swiftSettings: strict
         ),
+        .target(name: "KirtleReceiver", dependencies: ["KirtleUSB", "KirtleDSP"], swiftSettings: strict),
         // Every CI check. Run it with `swift run ci`.
         .executableTarget(name: "ci", swiftSettings: strict),
         .target(name: "KirtleDSP", swiftSettings: strict),
@@ -33,7 +34,7 @@ let package = Package(
         .testTarget(name: "KirtleDecodeTests", dependencies: ["kirtle-decode", "KirtleDecode", "KirtleDSP", "KirtleTestSignals"], swiftSettings: strict),
         .testTarget(name: "KirtleDSPTests", dependencies: ["KirtleDSP", "KirtleTestSignals"], swiftSettings: strict),
         .testTarget(name: "ciTests", dependencies: ["ci"], swiftSettings: strict),
-        .testTarget(name: "KirtleUSBTests", dependencies: ["KirtleUSB"], swiftSettings: strict),
-        .testTarget(name: "KirtleUITests", dependencies: ["KirtleUI", "KirtleUSB"], swiftSettings: strict),
+        .testTarget(name: "KirtleUSBTests", dependencies: ["KirtleUSB", "KirtleReceiver", "KirtleTestSignals"], swiftSettings: strict),
+        .testTarget(name: "KirtleUITests", dependencies: ["KirtleUI", "KirtleUSB", "KirtleReceiver", "KirtleDSP"], swiftSettings: strict),
     ]
 )

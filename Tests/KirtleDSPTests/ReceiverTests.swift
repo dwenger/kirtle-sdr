@@ -49,10 +49,10 @@ private func decode(_ bytes: [UInt8], offset: Int = 300_000, setting: Deemphasis
     return (output, receiver.measurements)
 }
 
-private func fit(_ audio: [Float], frequency: Double) -> (level: Double, sinad: Double) {
+func fit(_ audio: [Float], frequency: Double, rate: Double = 48_000) -> (level: Double, sinad: Double) {
     let samples = audio.dropFirst(2400)
     let count = Double(samples.count)
-    let angularStep = 2 * Double.pi * frequency / 48_000
+    let angularStep = 2 * Double.pi * frequency / rate
     let sine = samples.indices.map { sin(angularStep * Double($0)) }
     let cosine = samples.indices.map { cos(angularStep * Double($0)) }
     let meanSine = sine.reduce(0, +) / count

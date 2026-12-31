@@ -5,8 +5,8 @@ These apply to people and coding agents alike. Read this file, then the [decisio
 ## Never do these
 
 1. **Never open, read, copy, translate or ask about GPL radio code.** That includes librtlsdr, the RTL-SDR Blog driver, SDR++ and their forks, in any language, on disk or online. Don't write from memory of them either.
-2. **Never write or guess a radio chip or tuner command.** That covers register addresses, vendor requests, initialization tables and gain tables. This work waits for documentation the project may legally use ([decision 4](docs/adr/0004-clean-room-hardware-support.md)). If a task needs one, stop and say so.
-3. **Never publish private details.** No email addresses, local paths, signing teams, serial numbers, keys or profiles, in files, commits, branches, issues or pull requests.
+2. **Use only [spec 2](docs/specs/0002-airspy-radios.md) for Airspy Mini, R2 and HF+ Discovery commands.** Never write or guess a radio chip or tuner command for anything else, including register addresses, vendor requests, initialization tables and gain tables. Stop if documentation is missing ([decision 4](docs/adr/0004-clean-room-hardware-support.md)).
+3. **Never publish private details.** No email addresses, local paths, signing teams, serial numbers, keys or profiles, in files, commits, branches, issues or pull requests. Only the required license notices may include email addresses, and only in `Sources/KirtleUI/Acknowledgements.txt`.
 4. **Mention only this project, the hardware it supports and public documentation.** Don't bring in names, paths or text from anything else on the machine.
 5. **Never add a workflow, an action, a secret or a self-hosted runner, and never use `pull_request_target`.** The one workflow stays a launcher for `swift run ci`.
 6. **Never add an entitlement, a dependency, a network connection or a place to store data** without a decision that the owner has approved.
@@ -33,6 +33,7 @@ This never removes a decision, a security control, input checks or error handlin
 ## Code
 
 - **Swift 6 only**, with strict concurrency and warnings treated as errors. Metal shaders for the display are the only exception ([decision 1](docs/adr/0001-swift-and-apple-frameworks.md)). Scripts and CI are Swift too.
+- Follow spec 2, section 2. Allow only listed commands for verified radios, check the HF+ board first, never enable bias power, validate all input, discard serial data immediately and add no permissions, networking or storage.
 - **USB stays in `Sources/KirtleUSB`.** No other target imports AccessoryAccess, IOKit or IOUSBHost, and nothing uses IOUSBLib. The rest of the app sees `DongleSource`.
 - Use `@Observable`, structured concurrency and actors. Avoid `@unchecked Sendable` and `nonisolated(unsafe)`. If one is unavoidable, a comment says why it is safe.
 - IOUSBHost calls can block. Keep them on `DongleConnection`'s own queue, never on the main actor.
@@ -59,6 +60,7 @@ The headers in the SDK are often more complete than the website, Accessory Acces
 | `App/` | Xcode project, entitlements and privacy manifest. As little code as possible |
 | `Sources/KirtleUSB` | The USB layer |
 | `Sources/KirtleUI` | State, views and text |
+| `Sources/KirtleReceiver` | Live FM processing and playback |
 | `Sources/KirtleDSP` | FM audio and spectrum processing |
 | `Sources/KirtleTestSignals` | Synthetic signals |
 | `Sources/KirtleDecode` | Command-line arguments, file handling and reports |

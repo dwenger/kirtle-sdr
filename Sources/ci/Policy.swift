@@ -84,7 +84,7 @@ enum Policy {
         }
         if contents.contains(/\/Users\/[A-Za-z0-9]/) { found.append("contains a path from someone's Mac") }
         for match in contents.matches(of: /[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/)
-        where !isPublicAddress(String(match.output)) {
+        where !path.utf8.elementsEqual("Sources/KirtleUI/Acknowledgements.txt".utf8) && !isPublicAddress(String(match.output)) {
             found.append("contains an email address")
         }
         return found

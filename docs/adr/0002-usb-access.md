@@ -44,10 +44,10 @@ If IOUSBHost ever works with no added entitlement, remove the exception. The app
 - Open its interfaces with IOUSBHost, using the temporary exception. Don't use IOUSBLib.
 - Ask Apple to accept the exception when the app is submitted to the App Store.
 - Keep all of this in one small target, `KirtleUSB`, behind the `DongleSource` protocol.
-- Support the RTL-SDR Blog V4 first.
+- Prioritize the Airspy Mini, R2 and HF+ Discovery for reception. Keep the RTL-SDR Blog V4 open-only. [Spec 2](../specs/0002-airspy-radios.md) lists the identities, interface settings and commands.
 
 ## Consequences
 
 - App Review could reject the exception. If it does, only `KirtleUSB` needs to change.
 - People must attach the dongle from the menu bar, so the app and the user guide explain how.
-- Not tested yet: moving data, App Store signing, App Review, and whether an attachment survives unplugging or a restart.
+- USB data transfers have not been tested on hardware. App Store signing, App Review and attachment after unplugging or restarting remain untested.

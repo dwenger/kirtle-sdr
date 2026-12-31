@@ -16,13 +16,17 @@ The app runs in the App Sandbox with the hardened runtime. It asks for three ent
 | `com.apple.developer.accessory-access.usb` | Lets you attach a USB accessory to the app from the menu bar |
 | `com.apple.security.temporary-exception.iokit-user-client-class`, for `AppleUSBHostFrameworkInterfaceClient` only | Lets Apple's IOUSBHost framework open the interfaces of a dongle. The sandbox blocks this otherwise |
 
-The exception lets the app ask for a USB interface through IOUSBHost. The app itself looks only for the dongle's USB identity, and only through Accessory Access. We haven't tested whether the exception would also reach other USB devices, so treat it as a wider permission than the app needs.
+The exception lets the app ask for a USB interface through IOUSBHost. The app itself looks only for the USB identities in [spec 2](docs/specs/0002-airspy-radios.md), and only through Accessory Access. We haven't tested whether the exception would also reach other USB devices, so treat it as a wider permission than the app needs.
 
 The app has no network, file, microphone or location access.
 
-## Handling data from the dongle
+## Handling data from the radio
 
 Treat everything a USB device sends as untrusted. Check lengths and values before use, and show an error instead of crashing.
+
+Only the requests listed in spec 2 can be sent. The V4 gets none. On an HF+ the first request checks the board number. Only a Discovery proceeds. Discard the adjacent serial bytes immediately. Cap rate lists at 32 entries and bound the sample queues.
+
+The app cannot turn on bias power. It requests power off on a Mini or R2 and leaves the HF+ setting untouched. It saves no station, samples or audio. Hardware transfers remain untested.
 
 ## Handling recordings
 
@@ -38,5 +42,5 @@ The tool prints measurements and file names. It prints no paths and sends no dat
 - Every change must pass CI before it reaches `main`. CI runs on GitHub's own machines with a read-only token and no secrets, and an outside contributor's pull request runs only after the owner approves it.
 - GitHub scans for leaked secrets, blocks pushes that contain them and reports known problems in dependencies.
 - No third-party code runs in the app. The only outside dependency is GitHub's checkout action, pinned to a commit.
-- `swift run ci` rejects signing teams, personal email addresses and local paths in tracked files.
+- `swift run ci` rejects signing teams, personal email addresses and local paths in tracked files. Only the email check exempts the required notices at `Sources/KirtleUI/Acknowledgements.txt`.
 - Never commit certificates, provisioning profiles, keys or `App/Local.xcconfig`.

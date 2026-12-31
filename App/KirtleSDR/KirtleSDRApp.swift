@@ -28,7 +28,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {
-            await model.close()
+            await model.closeForTermination()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

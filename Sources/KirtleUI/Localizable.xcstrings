@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "reopenRadio": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The radio must be reopened. Choose Try Again."
+          }
+        }
+      }
+    },
     "attachSteps": {
       "extractionState": "manual",
       "localizations": {

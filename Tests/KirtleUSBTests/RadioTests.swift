@@ -11,6 +11,8 @@ private func fields(_ request: Control) -> [Int] {
 }
 
 @Test func A1_allowlist() {
+    #expect(fields(MiniRequest.rates.control()) == [25,192,0,0,0])
+    #expect(fields(HFRequest.rates.control()) == [3,192,0,0,0])
     #expect(MiniRequest.allCases.map { fields($0.control(index: 2)) } == [
         [1,64,0,0,0],[1,64,1,0,0],[12,192,0,2,1],[13,64,0,0,4],
         [14,192,0,2,1],[15,192,0,2,1],[16,192,0,2,1],[17,192,0,0,1],
@@ -139,6 +141,9 @@ private func start(_ link: Script, station: Int = 98500000) async throws -> Radi
 }
 
 @Test func A2_open() async throws {
+    #expect(Family.mini.alternateSettingToSelect == nil)
+    #expect(Family.v4.alternateSettingToSelect == nil)
+    #expect(Family.hf.alternateSettingToSelect == 1)
     for family in [Family.mini,.hf] {
         let link = Script(family)
         try await link.identify()
@@ -168,6 +173,18 @@ private func start(_ link: Script, station: Int = 98500000) async throws -> Radi
     }
 }
 
+@Test func A4_bufferLength() throws {
+    let data = try #require(NSMutableData(length: 3))
+    do {
+        _ = try DongleConnection.fixedLength(data, 4)
+        Issue.record("Accepted an undersized USB buffer")
+    } catch {
+        let failure = USBFailure("Transfer", error)
+        #expect(failure.detail == "Transfer — The USB buffer has the wrong size.")
+    }
+    #expect(data.length == 3)
+}
+
 @Test func A4_lengths() async throws {
     for family in [Family.mini,.hf] {
         for count: UInt32 in [0,33,.max] {
@@ -193,6 +210,7 @@ private func start(_ link: Script, station: Int = 98500000) async throws -> Radi
                 } catch {
                     let request = try #require(await link.requests.first { $0.number == UInt8(step.split(separator: "/")[0]) && $0.index == UInt16(step.split(separator: "/")[2]) })
                     #expect(error.detail.contains(request.name))
+                    #expect(error.detail == request.name + " — The USB transfer was shorter than expected.")
                 }
                 #expect(await link.requests.allSatisfy { $0.length <= 128 })
             }
@@ -210,6 +228,15 @@ func A5_board(number: UInt32) async throws {
         #expect(error.step == .unsupported)
         #expect(await link.history == ["7/0/0"])
     }
+}
+
+@Test func A6_clearEndpointHalt() {
+    let request = DongleConnection.clearHaltRequest
+    #expect(request.bmRequestType == 0x02)
+    #expect(request.bRequest == 1)
+    #expect(request.wValue == 0)
+    #expect(request.wIndex == 0x81)
+    #expect(request.wLength == 0)
 }
 
 @Test func A6_A10_startFailures() async throws {
@@ -269,6 +296,20 @@ func A7_frequency(station: Int) async throws {
         #expect(await link.history == (values.isEmpty ? [] : expected))
     }
     try await link.stop()
+}
+
+@Test func A9_gainDuringAndAfterSilence() async throws {
+    let link = try await opened()
+    let stream = try await start(link)
+    await link.reset(drain: false)
+    await link.advanceTwoSeconds()
+    try await link.setGain(15)
+    await link.advanceTwoSeconds()
+    try await link.setGain(21)
+    await #expect(throws: USBFailure.self) { try await link.setGain(22) }
+    #expect(await link.history == ["1/0/0", "abort", "destroy"])
+    do { for try await _ in stream.blocks {}; Issue.record("Missing silence failure") }
+    catch let error as USBFailure { #expect(error.step == .silence) }
 }
 
 @Test(.timeLimit(.minutes(1))) func A10_lossAndSilence() async throws {

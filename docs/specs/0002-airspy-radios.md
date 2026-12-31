@@ -59,13 +59,13 @@ Existing behavior to keep: `kirtle-decode` and all of its tests, unchanged. The 
 | Airspy Mini, Airspy R2 | `0x1d50` | `0x60a1` | 0 | `0x81`, bulk in |
 | Airspy HF+ Discovery | `0x03eb` | `0x800c` | 1, which must be selected first | `0x81`, bulk in |
 
-Add both to the Accessory Access matching criteria, next to the V4. Use configuration 1, set as the app already does. Check for the bulk endpoint after selecting the alternate setting.
+Add both to the Accessory Access matching criteria, next to the V4. Use configuration 1, set as the app already does. Select alternate setting 1 only for the HF+. The Mini and R2 already use setting 0 after configuration, and a device with one setting may refuse SET_INTERFACE (USB 2.0, 9.4.10). Then check for the bulk endpoint.
 
 The Mini and the R2 share an identity, and nothing in the published code tells them apart. Show the product name that the radio reports over USB, falling back to "Airspy" or "Airspy HF+". Don't guess the model.
 
 ### Control requests
 
-All are vendor requests to the device (`bmRequestType` `0xC0` to read, `0x40` to write) with a 500 ms timeout. Send them with `IOUSBHostDevice`'s device request method. Numbers are little-endian unless a row says otherwise. A read that returns fewer bytes than the table says is a failure, except where noted.
+Both tables list vendor requests to the device (`bmRequestType` `0xC0` to read, `0x40` to write) with a 500 ms timeout. Send them with `IOUSBHostDevice`'s device request method. Numbers are little-endian unless a row says otherwise. A read that returns fewer bytes than the table says is a failure, except where noted.
 
 **Airspy Mini and R2**
 
@@ -118,6 +118,8 @@ HF+:
 The rates are the maker's names for complex samples per second. The Mini and R2 actually send twice as many real samples.
 
 ### Starting
+
+For both families, "Clear the endpoint's halt" means call `pipe.clearStall()`, then send the standard USB request CLEAR_FEATURE(ENDPOINT_HALT) on the device (USB 2.0, 9.4.1). Use `bmRequestType` 0x02, `bRequest` 1, `wValue` 0, `wIndex` 0x81, no data and a 500 ms timeout. Apple's kernel `IOUSBHostPipe.h` recommends the device request to keep the device's data toggle in sync with the host's. The app framework doesn't promise to send it.
 
 Mini and R2, for a station at `f` Hz:
 1. Receiver off. Clear the endpoint's halt.
@@ -255,7 +257,7 @@ public protocol Radio: Sendable {
 }
 ```
 
-`Dongle` gains `radio: (any Radio)?`, which is nil for the V4. Two dongles are equal when their `id` and `name` are.
+`Dongle` gains `radio: (any Radio)?`, which is nil for the V4. Two dongles are equal when their `id` and `name` match and they refer to the same radio object or both have no radio. This keeps a reopened radio distinct from the old one.
 
 Inside `KirtleUSB`, the drivers use a small internal protocol for the USB link: read, write, clear the halt, submit one transfer with its completion, abort, destroy. The real one lives in `DongleConnection` on its own queue and does nothing more than call Apple's framework. All the bookkeeping for transfers, buffers, silence and stopping sits above it in production code, so the tests exercise it with a scripted link.
 

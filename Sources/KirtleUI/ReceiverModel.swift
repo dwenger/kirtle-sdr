@@ -76,6 +76,16 @@ public final class ReceiverModel {
         await lifetime?.value
     }
 
+    /// Let the app quit even if the radio never finishes closing.
+    public func closeForTermination(limit: Duration = .seconds(5)) async {
+        let timeout = Task { try await Task.sleep(for: limit) }
+        Task {
+            await close()
+            timeout.cancel()
+        }
+        _ = await timeout.result
+    }
+
     private func followAttachments() async {
         repeat {
             retry = false
@@ -164,7 +174,9 @@ public final class ReceiverModel {
         guard let radio = active else { return nil }
         active = nil
         await player.stop()
-        do { try await radio.stop(); return nil } catch { return error }
+        do { try await radio.stop() } catch { return error }
+        guard await radio.needsReopen else { return nil }
+        return USBFailure(step: .start, detail: String(localized: .reopenRadio))
     }
 
     func stop() {

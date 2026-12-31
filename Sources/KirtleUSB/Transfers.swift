@@ -36,8 +36,12 @@ final class Transfers {
 }
 
 extension USBFailure {
+    init(_ reason: LocalizedStringResource) {
+        self.init(step: .command, detail: String(localized: reason))
+    }
+
     init(_ command: String, _ cause: any Error) {
-        let failure = USBFailure(step: .command, error: cause)
+        let failure = cause as? USBFailure ?? USBFailure(step: .command, error: cause)
         self.init(step: .command, detail: command + " — " + failure.detail)
         disconnected = failure.disconnected
     }

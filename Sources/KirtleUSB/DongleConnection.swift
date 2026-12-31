@@ -62,8 +62,8 @@ actor DongleConnection: RadioLink {
         catch { throw USBFailure(step: .openInterface, error: error) }
         sampleInterface = interface
 
-        if family != .v4 {
-            do { try interface.selectAlternateSetting(family == .hf ? 1 : 0) }
+        if let setting = family.alternateSettingToSelect {
+            do { try interface.selectAlternateSetting(setting) }
             catch { throw USBFailure(String(localized: .alternate), error) }
         }
         guard interface.hasBulkInput(address: family == .v4 ? nil : 0x81) else {
@@ -85,26 +85,33 @@ actor DongleConnection: RadioLink {
     }
 
     func control(_ request: Control) throws -> [UInt8] {
-        guard family != .v4, let device else { throw CocoaError(.featureUnsupported) }
+        guard family != .v4 else { throw USBFailure(.unsupportedCommand) }
+        guard let device else { throw USBFailure(.deviceClosed) }
         let setup = IOUSBDeviceRequest(bmRequestType: request.direction, bRequest: request.number,
                                        wValue: request.value, wIndex: request.index, wLength: UInt16(request.length))
-        let data = request.length == 0 ? nil : try fixedLength(device.ioData(withCapacity: request.length), request.length)
+        let data = request.length == 0 ? nil : try Self.fixedLength(device.ioData(withCapacity: request.length), request.length)
         if let data { UnsafeMutableRawBufferPointer(start: data.mutableBytes, count: data.length).copyBytes(from: request.payload) }
         var count = 0
         try device.__send(setup, data: data, bytesTransferred: &count, completionTimeout: 0.5)
-        guard count == request.length else { throw CocoaError(.fileReadCorruptFile) }
+        guard count == request.length else { throw USBFailure(.shortTransfer) }
         guard request.direction == 0xc0, let data else { return [] }
         return Array(UnsafeRawBufferPointer(start: data.bytes, count: count))
     }
 
+    static var clearHaltRequest: IOUSBDeviceRequest {
+        IOUSBDeviceRequest(bmRequestType: 0x02, bRequest: 1, wValue: 0, wIndex: 0x81, wLength: 0)
+    }
+
     func clearHalt() throws {
-        guard let pipe else { throw CocoaError(.featureUnsupported) }
+        guard let device else { throw USBFailure(.deviceClosed) }
+        guard let pipe else { throw USBFailure(.endpointClosed) }
         try pipe.clearStall()
+        try device.__send(Self.clearHaltRequest, data: nil, bytesTransferred: nil, completionTimeout: 0.5)
     }
 
     func submit(_ slot: Int, size: Int) throws {
-        guard let pipe, let sampleInterface else { throw CocoaError(.featureUnsupported) }
-        let buffer = try buffers[slot] ?? fixedLength(sampleInterface.ioData(withCapacity: size), size)
+        guard let pipe, let sampleInterface else { throw USBFailure(.endpointClosed) }
+        let buffer = try buffers[slot] ?? Self.fixedLength(sampleInterface.ioData(withCapacity: size), size)
         buffers[slot] = buffer
         try pipe.enqueueIORequest(with: buffer, completionTimeout: 0) { [weak self] status, count in
             // Hand over to the actor's queue, in order, before any abort or destroy.
@@ -116,8 +123,8 @@ actor DongleConnection: RadioLink {
 
     /// IOUSBHostObject.h: changing the length of one of these buffers throws an exception, which
     /// would end the app. Check it instead.
-    private func fixedLength(_ buffer: NSMutableData, _ length: Int) throws -> NSMutableData {
-        guard buffer.length == length else { throw CocoaError(.featureUnsupported) }
+    static func fixedLength(_ buffer: NSMutableData, _ length: Int) throws -> NSMutableData {
+        guard buffer.length == length else { throw USBFailure(.bufferSize) }
         return buffer
     }
 
@@ -127,7 +134,7 @@ actor DongleConnection: RadioLink {
     }
 
     func abort() throws {
-        guard let pipe else { throw CocoaError(.featureUnsupported) }
+        guard let pipe else { throw USBFailure(.endpointClosed) }
         try pipe.__abort(with: .asynchronous)
     }
 

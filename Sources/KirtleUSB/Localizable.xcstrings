@@ -1,6 +1,61 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "unsupportedCommand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This radio does not support this command."
+          }
+        }
+      }
+    },
+    "deviceClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The USB device is not open."
+          }
+        }
+      }
+    },
+    "endpointClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The USB sample endpoint is not open."
+          }
+        }
+      }
+    },
+    "bufferSize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The USB buffer has the wrong size."
+          }
+        }
+      }
+    },
+    "shortTransfer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The USB transfer was shorter than expected."
+          }
+        }
+      }
+    },
     "receiverOff": {
       "extractionState": "manual",
       "localizations": {

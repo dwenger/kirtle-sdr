@@ -61,6 +61,7 @@ enum Family: Sendable, CaseIterable {
     }
 
     var size: Int { self == .hf ? 19_968 : 262_144 }
+    var alternateSettingToSelect: Int? { self == .hf ? 1 : nil }
 }
 
 protocol RadioLink: Actor, Radio {
@@ -93,13 +94,13 @@ extension RadioLink {
 
     @discardableResult
     func send(_ command: Control) throws(USBFailure) -> [UInt8] {
-        let data: [UInt8]
-        do { data = try control(command) }
-        catch { throw USBFailure(command.name, error) }
-        guard data.count == (command.direction == 0xc0 ? command.length : 0) else {
-            throw USBFailure(step: .command, detail: command.name)
-        }
-        return data
+        do {
+            let data = try control(command)
+            guard data.count == (command.direction == 0xc0 ? command.length : 0) else {
+                throw USBFailure(.shortTransfer)
+            }
+            return data
+        } catch { throw USBFailure(command.name, error) }
     }
 
     private func word(_ request: Control) throws(USBFailure) -> UInt32 {
@@ -141,9 +142,10 @@ extension RadioLink {
     }
 
     func setGain(_ gain: Int) throws(USBFailure) {
-        guard gainRange?.contains(gain) == true, transfers.running else {
+        guard gainRange?.contains(gain) == true else {
             throw USBFailure(step: .command, detail: String(localized: .gain))
         }
+        guard transfers.running else { return }
         let vga: [UInt16] = [13,12,11,11,11,11,11,10,10,10,10,10,10,10,10,10,9,8,7,6,5,4]
         let mixer: [UInt16] = [12,12,11,9,8,7,6,6,5,0,0,1,0,0,2,2,1,1,1,1,0,0]
         let lna: [UInt16] = [14,14,14,13,12,10,9,9,8,9,8,6,5,3,1,0,0,0,0,0,0,0]

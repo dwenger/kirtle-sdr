@@ -151,6 +151,25 @@ private final class Source: DongleSource, Sendable {
         #expect(model.state == .waitingForDongle)
     }
 
+    @Test(arguments: [false, true]) func A19_stopAfterBrokenLink(detached: Bool) async {
+        let radio = TestRadio()
+        let model = ReceiverModel(player: TestPlayer())
+        model.handle(.attached(id: 1))
+        model.handle(.ready(Dongle(id: 1, name: "Airspy", radio: radio)))
+        model.listen()
+        await model.settled()
+        await radio.breakLink()
+        if detached { model.handle(.detached(id: 1)) } else { model.stop() }
+        await model.settled()
+        if detached {
+            #expect(model.state == .waitingForDongle)
+            return
+        }
+        guard case .failed = model.state else { Issue.record("Broken radio still ready"); return }
+        model.tryAgain()
+        #expect(model.state == .opening)
+    }
+
     @Test(.timeLimit(.minutes(1))) func A19_waitForCloseBeforeReopening() async {
         let source = Source(), player = TestPlayer()
         let model = ReceiverModel(source: source, player: player)
@@ -161,6 +180,7 @@ private final class Source: DongleSource, Sendable {
         await source.radio.breakLink()
         player.failures[0](failure)
         await model.settled()
+        #expect(model.state == .failed(failure))
         model.tryAgain()
         while !source.closing.withLock({ $0 }) { await Task.yield() }
         #expect(source.opens.withLock { $0 } == 1)
@@ -189,6 +209,34 @@ private final class Source: DongleSource, Sendable {
         await closing.value
         await listener.value
         #expect(source.opens.withLock { $0 } == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func A19_quitAfterCloseSkipsTimeout() async {
+        let model = ReceiverModel(player: TestPlayer())
+        await model.closeForTermination(limit: .seconds(120))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func A19_quitWhileCloseIsStuck() async throws {
+        let source = Source()
+        let model = ReceiverModel(source: source, player: TestPlayer())
+        let listener = Task { await model.run() }
+        while !model.canListen { try Task.checkCancellation(); await Task.yield() }
+        await source.radio.holdStart()
+        model.listen()
+        while await source.radio.pending == nil { try Task.checkCancellation(); await Task.yield() }
+        var replies = 0
+        let quit = Task {
+            await model.closeForTermination(limit: .milliseconds(10))
+            replies += 1
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(replies == 1)
+        #expect(await source.radio.pending != nil)
+        await source.radio.release()
+        source.release.finish()
+        await listener.value
+        await quit.value
+        #expect(replies == 1)
     }
 
     @Test func A20_stationEntry() async {

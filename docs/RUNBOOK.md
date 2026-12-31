@@ -121,3 +121,41 @@ There has been no release. Before the first App Store submission:
 3. In App Store Connect, explain the sandbox exception to App Review. [Decision 2](adr/0002-usb-access.md) has the reason and the test results.
 4. Archive in Xcode with Product > Archive, then upload it.
 5. Tag the commit as `v` plus the version, such as `v0.1.0`. A version tag can't be moved or deleted afterward, so check it first.
+
+## 9. Decode a recording
+
+Run the commands from the repository folder. Keep recordings and WAV files outside it. Build the release tool and make a temporary folder for the files.
+
+```sh
+swift build -c release --product kirtle-decode
+decoder="$(swift build -c release --show-bin-path)/kirtle-decode"
+sample_dir="$(mktemp -d)"
+"$decoder" generate "$sample_dir/test.cu8" --seconds 60 --offset 300000
+"$decoder" decode "$sample_dir/test.cu8" --offset 300000 --deemphasis 75 --output "$sample_dir/test.wav"
+```
+
+To decode your own recording, give its path after `decode`. Use raw unsigned 8-bit I/Q at 2,400,000 samples per second. Set the station's offset from the recording center in whole Hz, from −1,100,000 to +1,100,000. Choose de-emphasis 50 or 75 to match the broadcast. The output is a 48,000 Hz, 16-bit mono WAV. Use a fresh output name each time.
+
+Progress and warnings go to standard error. The report goes to standard output.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Success, with or without warnings |
+| 64 | Bad arguments. Read the message and usage |
+| 65 | Input is too short, exceeds 12 hours or has a WAV header |
+| 66 | Input cannot be opened or is not a regular file |
+| 70 | Signal processing could not start or finish |
+| 73 | The output location cannot be used or cannot publish safely |
+| 74 | A read, write, output check or publish failed |
+
+### Repeat the speed measurement
+
+Generate the 60-second test file above. Decode it three times with the release tool and a different WAV name each time.
+
+```sh
+for attempt in 1 2 3; do
+    "$decoder" decode "$sample_dir/test.cu8" --offset 300000 --deemphasis 75 --output "$sample_dir/speed-$attempt.wav"
+done
+```
+
+Sort the three `Speed` values and record the middle one and the Mac's chip. The budget is at least 10 times real time. The timing includes reading, spectrum processing, writing, checking the WAV and publishing it. See [decision 6](adr/0006-signal-processing.md) for the measured result. Remove the files when finished.

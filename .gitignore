@@ -6,3 +6,17 @@ xcuserdata/
 *.xcresult
 # Signing details for this Mac. See docs/RUNBOOK.md.
 App/Local.xcconfig
+*.cu8
+*.cs8
+*.cs16
+*.cf32
+*.iq
+*.sigmf
+*.sigmf-data
+*.wav
+*.caf
+*.aif
+*.aiff
+*.mp3
+*.m4a
+*.flac

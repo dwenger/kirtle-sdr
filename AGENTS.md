@@ -59,9 +59,13 @@ The headers in the SDK are often more complete than the website, Accessory Acces
 | `App/` | Xcode project, entitlements and privacy manifest. As little code as possible |
 | `Sources/KirtleUSB` | The USB layer |
 | `Sources/KirtleUI` | State, views and text |
+| `Sources/KirtleDSP` | FM audio and spectrum processing |
+| `Sources/KirtleTestSignals` | Synthetic signals |
+| `Sources/KirtleDecode` | Command-line arguments, file handling and reports |
+| `Sources/kirtle-decode` | Command-line entry point |
 | `Sources/ci` | Every CI check |
 | `docs/` | User guide, runbook and decisions |
-| `docs/specs` | Work that is ready to build. Follow the spec exactly, and stop if it is wrong or unclear |
+| `docs/specs` | Feature requirements and tests. Follow the spec exactly, and stop if it is wrong or unclear |
 
 ## Commits
 

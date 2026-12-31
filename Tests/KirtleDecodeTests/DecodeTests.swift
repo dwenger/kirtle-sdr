@@ -742,7 +742,7 @@ struct KirtleDecodeTests {
         try withFolder { folder in
             let input = folder.appending(path: "input.cu8")
             try Data(tone(count: 600_000)).write(to: input)
-            for mode in ["cut", "format", "length", "error", "early", "normal"] {
+            for mode in ["cut", "format", "channels", "rate", "length", "error", "early", "normal"] {
                 let output = folder.appending(path: "\(mode).wav")
                 var hooks = DecodeHooks()
                 var temp: URL?
@@ -759,6 +759,8 @@ struct KirtleDecodeTests {
                 hooks.wavFacts = { file in
                     var facts = WAVFacts(file)
                     if mode == "format" { facts.bits = 32 }
+                    if mode == "channels" { facts.channels = 2 }
+                    if mode == "rate" { facts.sampleRate = 44_100 }
                     if mode == "length" { facts.frames -= 1 }
                     return facts
                 }
@@ -775,6 +777,8 @@ struct KirtleDecodeTests {
                 let failures = [
                     "cut": "The WAV file failed the length check. Try saving it again.",
                     "format": "The WAV file failed the format check. Try saving it again.",
+                    "channels": "The WAV file failed the format check. Try saving it again.",
+                    "rate": "The WAV file failed the format check. Try saving it again.",
                     "length": "The WAV file failed the length check. Try saving it again.",
                     "early": "The WAV file failed the audio read check. Try saving it again.",
                     "error": "The WAV file failed the audio read check. Try saving it again. (NSPOSIXErrorDomain \(EIO))",

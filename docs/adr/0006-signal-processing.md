@@ -14,6 +14,6 @@ The decoder turns raw samples into mono FM audio and spectrum data. It needs to 
 
 ## Consequences
 
-A release build on an Apple M1 Pro with macOS 27.3.1 and Swift 6.4.4 decoded a generated 60-second recording three times with `--deemphasis 75`. It reported 27.6, 26.8 and 27.6 times real time. The middle speed was 27.6 times real time, above the budget of 10. Peak memory was about 35 MB for 60 seconds and 43 MB for 600 seconds.
+A release build on an Apple M1 Pro with macOS 27.3.1 and Swift 6.4.4 decoded a generated 60-second recording three times with `--deemphasis 75`. It reported 27.6, 26.8 and 27.6 times real time. The middle speed was 27.6 times real time, above the budget of 10. Peak memory footprint was 29.4 MB for a generated 600-second recording and 29.5 MB for a generated 3,600-second recording.
 
 The measurement covers generated input on that Mac. A real recording and other Macs were not measured. The [runbook](../RUNBOOK.md#9-decode-a-recording) shows how to repeat it.

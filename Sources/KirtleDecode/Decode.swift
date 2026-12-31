@@ -25,9 +25,9 @@ private func readInput(_ descriptor: Int32, into bytes: inout [UInt8], start: In
     }
 }
 
-func decodeFile(input: URL, output: URL, offset: Int, emphasis: Deemphasis, hooks: DecodeHooks,
+func decodeFile(input: String, output outputPath: String, offset: Int, emphasis: Deemphasis, hooks: DecodeHooks,
                 emit: (LocalizedStringResource) -> Void, cleanupFailed: () -> Void) throws -> (DecodeReport, Double) {
-    let (start, descriptor) = try input.path.withCString { path in
+    let (start, descriptor) = try input.withCString { path in
         let start = ContinuousClock.now
         let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
@@ -50,6 +50,7 @@ func decodeFile(input: URL, output: URL, offset: Int, emphasis: Deemphasis, hook
     if bytes.prefix(4).elementsEqual("RIFF".utf8) || bytes.prefix(4).elementsEqual("RF64".utf8) {
         throw ToolFailure(65, .wavInput)
     }
+    let output = try resolveOutput(outputPath)
     let (report, end) = try withPublishedFile(output: output, extension: "wav", hooks: hooks, cleanupFailed: cleanupFailed) { file in
         try writeDecodedWAV(file, descriptor: descriptor, total: total, bytes: &bytes, output: output,
                             offset: offset, emphasis: emphasis, hooks: hooks, emit: emit)
@@ -127,8 +128,8 @@ private func writeDecodedWAV(
 }
 
 struct WAVFacts {
-    let sampleRate: Double
-    let channels: AVAudioChannelCount
+    var sampleRate: Double
+    var channels: AVAudioChannelCount
     let format: AudioFormatID
     let flags: AudioFormatFlags
     var bits: UInt32

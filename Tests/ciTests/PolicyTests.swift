@@ -50,7 +50,9 @@ func usbFrameworksStayInTheirLayer(framework: String) {
 
 @Test func fileNamesAreCheckedBeforeReading() throws {
     try withPolicyFolder { root in
-        let rejected = ["a/B.WAV", ".wav", "x.sigmf-data", "x\u{0600}.wav"]
+        let extensions = ["cu8", "cs8", "cs16", "cf32", "iq", "sigmf", "sigmf-data", "wav",
+                          "caf", "aif", "aiff", "mp3", "m4a", "flac"]
+        let rejected = extensions.map { "x.\($0)" } + ["a/B.WAV", ".wav", "x\u{0600}.wav"]
         let allowed = ["docs/mywav", "wav/notes.md", "iq.swift"]
         for path in rejected + allowed { try fixture(path, in: root) }
         var read: [String] = []

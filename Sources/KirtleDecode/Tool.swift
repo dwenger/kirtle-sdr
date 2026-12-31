@@ -10,8 +10,8 @@ import KirtleDSP
 import KirtleTestSignals
 
 enum DecodeCommand {
-    case decode(input: URL, output: URL, offset: Int, emphasis: Deemphasis)
-    case generate(output: URL, seconds: Int, offset: Int)
+    case decode(input: String, output: String, offset: Int, emphasis: Deemphasis)
+    case generate(output: String, seconds: Int, offset: Int)
 }
 
 struct ToolFailure: Error {
@@ -101,10 +101,11 @@ func readArguments(_ arguments: [String]) throws -> DecodeCommand {
         missingFile = .missingOutputFile
     default: throw ToolFailure(64, .unknownCommand)
     }
-    guard arguments.count >= 2, !arguments[1].isEmpty else { throw ToolFailure(64, missingFile) }
-    guard arguments.allSatisfy({ !$0.utf8.contains(0) }) else { throw ToolFailure(64, .invalidArguments) }
-    let file = URL(fileURLWithPath: arguments[1])
     let knownOptions = ["--offset", "--deemphasis", "--output", "--seconds"]
+    guard arguments.count >= 2, !arguments[1].isEmpty, !knownOptions.contains(arguments[1])
+    else { throw ToolFailure(64, missingFile) }
+    guard arguments.allSatisfy({ !$0.utf8.contains(0) }) else { throw ToolFailure(64, .invalidArguments) }
+    let file = arguments[1]
     var options: [String: String] = [:]
     for index in stride(from: 2, to: arguments.count, by: 2) {
         let option = arguments[index]
@@ -121,7 +122,7 @@ func readArguments(_ arguments: [String]) throws -> DecodeCommand {
     guard let text = options["--offset"], let offset = Int(text), (-1_100_000...1_100_000).contains(offset)
     else { throw ToolFailure(64, .invalidOffset) }
     if command == "generate" {
-        guard file.lastPathComponent.lowercased().hasSuffix(".cu8"), !arguments[1].hasSuffix("/")
+        guard file.lowercased().hasSuffix(".cu8")
         else { throw ToolFailure(64, .invalidRawName) }
         guard let text = options["--seconds"], let seconds = Int(text), (1...600).contains(seconds)
         else { throw ToolFailure(64, .invalidSeconds) }
@@ -135,7 +136,7 @@ func readArguments(_ arguments: [String]) throws -> DecodeCommand {
     }
     guard let path = options["--output"], path.lowercased().hasSuffix(".wav")
     else { throw ToolFailure(64, .invalidWAVName) }
-    return .decode(input: file, output: URL(fileURLWithPath: path), offset: offset, emphasis: emphasis)
+    return .decode(input: file, output: path, offset: offset, emphasis: emphasis)
 }
 
 func checkInputSize(_ size: Int64) throws {
@@ -148,6 +149,19 @@ func systemCheck(_ call: @autoclosure () -> Int32, _ code: Int32, _ message: Loc
         let error = errno
         throw ToolFailure(code, message, errno: error)
     }
+}
+
+func resolveOutput(_ path: String) throws -> URL {
+    let bytes = path.utf8
+    let nameStart = bytes.lastIndex(of: 0x2F).map { bytes.index(after: $0) } ?? bytes.startIndex
+    let folder = nameStart == bytes.startIndex ? "." : String(decoding: bytes[..<nameStart], as: UTF8.self)
+    let name = String(decoding: bytes[nameStart...], as: UTF8.self)
+    guard let resolved = folder.withCString({ realpath($0, nil) }) else {
+        throw ToolFailure(73, .outputFolder, errno: errno)
+    }
+    defer { free(resolved) }
+    let directory = String(cString: resolved)
+    return URL(fileURLWithPath: (directory == "/" ? directory : directory + "/") + name)
 }
 
 private func checkOutput(_ output: URL) throws {
@@ -213,7 +227,16 @@ struct Progress {
 
 /// Runs the command and returns its process exit code.
 public func runDecode(_ arguments: [String]) -> Int32 {
-    runDecode(arguments, hooks: DecodeHooks(), stdout: {
+    for descriptor in Int32(0)...2 {
+        if fcntl(descriptor, F_GETFD) >= 0 { continue }
+        guard errno == EBADF else { return 70 }
+        let replacement = open("/dev/null", O_RDWR)
+        guard replacement == descriptor else {
+            if replacement >= 0 { _ = Darwin.close(replacement) }
+            return 70
+        }
+    }
+    return runDecode(arguments, hooks: DecodeHooks(), stdout: {
         writeLine($0, to: .standardOutput)
     }, stderr: {
         writeLine($0, to: .standardError)
@@ -245,7 +268,8 @@ func runDecode(_ arguments: [String], hooks: DecodeHooks, stdout: (String) -> Vo
                                                  hooks: hooks, emit: emit, cleanupFailed: recordCleanupFailure)
             hooks.didDecode(report)
             stdout(formatReport(report, speed: speed, region: region))
-        case let .generate(output, seconds, offset):
+        case let .generate(path, seconds, offset):
+            let output = try resolveOutput(path)
             try generateFile(output: output, seconds: seconds, offset: offset, hooks: hooks, emit: emit, cleanupFailed: recordCleanupFailure)
             stdout(localized(.wroteRaw(displayFileName(output), decimal(Double(seconds))), region: region))
         }

@@ -30,7 +30,7 @@ let package = Package(
             swiftSettings: strict
         ),
         .executableTarget(name: "kirtle-decode", dependencies: ["KirtleDecode"], swiftSettings: strict),
-        .testTarget(name: "KirtleDecodeTests", dependencies: ["KirtleDecode", "KirtleDSP", "KirtleTestSignals"], swiftSettings: strict),
+        .testTarget(name: "KirtleDecodeTests", dependencies: ["kirtle-decode", "KirtleDecode", "KirtleDSP", "KirtleTestSignals"], swiftSettings: strict),
         .testTarget(name: "KirtleDSPTests", dependencies: ["KirtleDSP", "KirtleTestSignals"], swiftSettings: strict),
         .testTarget(name: "ciTests", dependencies: ["ci"], swiftSettings: strict),
         .testTarget(name: "KirtleUSBTests", dependencies: ["KirtleUSB"], swiftSettings: strict),

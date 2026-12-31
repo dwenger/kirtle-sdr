@@ -13,3 +13,4 @@ This project follows [semantic versioning](https://semver.org).
 - CI on GitHub's macOS runner for every pull request, required before a merge.
 - User guide, runbook, security notes, decisions and rules for contributors.
 - A spec for turning a recording into FM audio and spectrum data.
+- A spec for the live spectrum and waterfall display.

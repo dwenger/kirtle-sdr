@@ -12,7 +12,7 @@ public struct Dongle: Identifiable, Equatable, Sendable {
     public let radio: (any Radio)?
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.id == rhs.id && lhs.name == rhs.name
+        lhs.id == rhs.id && lhs.name == rhs.name && lhs.radio === rhs.radio
     }
 
     public init(id: UInt64, name: String, radio: (any Radio)? = nil) {
@@ -35,4 +35,10 @@ public protocol DongleSource: Sendable {
     /// Starts listening. The stream throws only when listening itself fails.
     /// Ending the iteration stops listening and closes any open dongle.
     func events() -> AsyncThrowingStream<DongleEvent, any Error>
+    /// Waits for cancellation to finish closing the previous listener's devices.
+    func waitUntilClosed() async
+}
+
+extension DongleSource {
+    public func waitUntilClosed() async {}
 }

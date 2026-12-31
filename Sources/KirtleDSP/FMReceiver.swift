@@ -25,6 +25,8 @@ public enum FMRate: Int, Sendable {
         }
     }
 
+    public var audioRate: Int { channelRate / 5 }
+
     var channel: FIR {
         let radius = switch self {
         case .recording: 160

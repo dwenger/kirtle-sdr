@@ -136,3 +136,12 @@ private func fixture(_ path: String, in root: URL) throws {
     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data().write(to: file)
 }
+
+@Test func A22_onlyTheBundledNoticesMayIncludeAddresses() {
+    let address = ["someone", "example.com"].joined(separator: "@")
+    let path = "Sources/KirtleUI/Acknowledgements.txt"
+    #expect(Policy.violations(path: path, contents: address).isEmpty)
+    #expect(Policy.violations(path: "Tests/Acknowledgements.txt", contents: address).count == 1)
+    let local = ["", "Users", "someone"].joined(separator: "/")
+    #expect(Policy.violations(path: path, contents: local).count == 1)
+}

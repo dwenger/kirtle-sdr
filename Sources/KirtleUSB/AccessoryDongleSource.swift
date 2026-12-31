@@ -4,13 +4,17 @@
 
 import AccessoryAccess
 import Foundation
-import IOUSBHost
+import Synchronization
 
 /// Finds dongles through Accessory Access: the person attaches one to the app from the menu bar.
-public struct AccessoryDongleSource: DongleSource {
-    /// USB identity of the RTL-SDR Blog V4, read from the device's own descriptor.
-    static let vendorID = 0x0BDA
-    static let productID = 0x2838
+public final class AccessoryDongleSource: DongleSource {
+    private let listenerTask = Mutex<Task<Void, Never>?>(nil)
+
+    public func waitUntilClosed() async {
+        let task = listenerTask.withLock { $0 }
+        task?.cancel()
+        await task?.value
+    }
 
     public init() {}
 
@@ -18,12 +22,16 @@ public struct AccessoryDongleSource: DongleSource {
         AsyncThrowingStream { continuation in
             let listener = AccessoryListener(continuation: continuation)
             let task = Task { await listener.run() }
+            listenerTask.withLock { $0 = task }
             continuation.onTermination = { _ in task.cancel() }
         }
     }
 
-    static var matchingCriteria: AAUSBAccessoryMatchingCriteria {
-        AAUSBAccessoryMatchingCriteria(deviceMatchingCriteria: .init(vendorID: vendorID, productID: productID))
+    static var matchingCriteria: [AAUSBAccessoryMatchingCriteria] {
+        Family.allCases.map { family in
+            let id = family.identity
+            return AAUSBAccessoryMatchingCriteria(deviceMatchingCriteria: .init(vendorID: id.vendor, productID: id.product))
+        }
     }
 }
 
@@ -55,7 +63,7 @@ private final class AccessoryListener: NSObject, AAUSBAccessoryListener {
     func run() async {
         let manager = AAUSBAccessoryManager.shared
         do {
-            for accessory in try await manager.registerListener(self, matchingCriteria: [AccessoryDongleSource.matchingCriteria]) {
+            for accessory in try await manager.registerListener(self, matchingCriteria: AccessoryDongleSource.matchingCriteria) {
                 queue.yield(.connected(accessory))
             }
         } catch {
@@ -71,7 +79,10 @@ private final class AccessoryListener: NSObject, AAUSBAccessoryListener {
                 // Registration can report a dongle that the listener also reports.
                 guard open[id] == nil else { continue }
                 events.yield(.attached(id: id))
-                let connection = DongleConnection(accessory: accessory)
+                guard let connection = DongleConnection(accessory: accessory) else {
+                    events.yield(.failed(id: id, USBFailure(step: .unsupported, detail: String(localized: .identity))))
+                    continue
+                }
                 do throws(USBFailure) {
                     let dongle = try await connection.open()
                     open[id] = connection
@@ -81,8 +92,8 @@ private final class AccessoryListener: NSObject, AAUSBAccessoryListener {
                     events.yield(.failed(id: id, error))
                 }
             case .disconnected(let id):
-                await open.removeValue(forKey: id)?.close()
                 events.yield(.detached(id: id))
+                await open.removeValue(forKey: id)?.close()
             }
         }
 

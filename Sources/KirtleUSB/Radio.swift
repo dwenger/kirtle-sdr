@@ -36,7 +36,7 @@ public struct RadioStream: Sendable {
 }
 
 /// An identified, open radio. Frequencies are whole Hz.
-public protocol Radio: Sendable {
+public protocol Radio: AnyObject, Sendable {
     var gainRange: ClosedRange<Int>? { get }
     var needsReopen: Bool { get async }
     func start(station: Int, gain: Int?) async throws(USBFailure) -> RadioStream
@@ -72,7 +72,7 @@ protocol RadioLink: Actor, Radio {
     func copyBytes(_ slot: Int, count: Int) -> [UInt8]
     func abort() throws
     func destroy()
-    func arm(_ action: @escaping @Sendable () async -> Void)
+    func arm(after delay: Duration, _ action: @escaping @Sendable () async -> Void)
     func disarm()
 }
 

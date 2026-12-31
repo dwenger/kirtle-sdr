@@ -11,16 +11,29 @@ import IOUSBHost
 /// Exclusive use of one attached dongle.
 ///
 /// IOUSBHost calls can block, so this actor runs on its own serial queue instead of the shared
-/// thread pool. It sends standard USB requests only. Radio commands do not exist yet
-/// (docs/adr/0004-clean-room-hardware-support.md).
-actor DongleConnection {
+/// thread pool. Radio identities and endpoints come from spec 2, section 4.
+actor DongleConnection: RadioLink {
     private let queue = DispatchSerialQueue(label: "KirtleUSB.DongleConnection")
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     private let accessory: AAUSBAccessory
     private var sampleInterface: IOUSBHostInterface?
 
-    init(accessory: AAUSBAccessory) {
+    private var device: IOUSBHostDevice?
+    private var pipe: IOUSBHostPipe?
+    private var buffers: [Int: NSMutableData] = [:]
+    private var timer: Task<Void, Never>?
+    let transfers = Transfers()
+    nonisolated let family: Family
+
+    init?(accessory: AAUSBAccessory) {
+        let data = accessory.deviceDescriptorData
+        guard data.count >= MemoryLayout<IOUSBDeviceDescriptor>.size else { return nil }
+        let descriptor = data.withUnsafeBytes { $0.loadUnaligned(as: IOUSBDeviceDescriptor.self) }
+        guard let family = Family(vendor: Int(descriptor.idVendor), product: Int(descriptor.idProduct)) else {
+            return nil
+        }
+        self.family = family
         self.accessory = accessory
     }
 
@@ -30,7 +43,12 @@ actor DongleConnection {
         do { device = try await accessory.open(serviceQueue: nil) }
         catch { throw USBFailure(step: .openDevice, error: error) }
 
-        if device.configurationDescriptor == nil {
+        self.device = device
+        guard let descriptor = device.deviceDescriptor?.pointee,
+              family.identity == (Int(descriptor.idVendor), Int(descriptor.idProduct)) else {
+            throw USBFailure(step: .unsupported, detail: String(localized: .identity))
+        }
+        if device.configurationDescriptor?.pointee.bConfigurationValue != 1 {
             do { try device.__configure(withValue: 1, matchInterfaces: true) }
             catch { throw USBFailure(step: .configure, error: error) }
         }
@@ -38,21 +56,93 @@ actor DongleConnection {
         let service = try await sampleInterfaceService(of: device.ioService)
         defer { IOObjectRelease(service) }
         let interface: IOUSBHostInterface
-        do { interface = try IOUSBHostInterface(__ioService: service, options: [], queue: nil, interestHandler: nil) }
+        do { interface = try IOUSBHostInterface(__ioService: service, options: [], queue: queue, interestHandler: nil) }
         catch { throw USBFailure(step: .openInterface, error: error) }
         sampleInterface = interface
 
-        guard interface.hasBulkInput else {
-            throw USBFailure(step: .findSampleEndpoint, detail: "Interface 0 has no bulk input endpoint.")
+        if family != .v4 {
+            do { try interface.selectAlternateSetting(family == .hf ? 1 : 0) }
+            catch { throw USBFailure(String(localized: .alternate), error) }
         }
-        return Dongle(id: accessory.registryID, name: device.ioService.productName ?? "RTL-SDR")
+        guard interface.hasBulkInput(address: family == .v4 ? nil : 0x81) else {
+            throw USBFailure(step: .findSampleEndpoint, detail: String(localized: .endpoint))
+        }
+        if family != .v4 {
+            do { pipe = try interface.copyPipe(withAddress: 0x81) }
+            catch { throw USBFailure(String(localized: .endpoint), error) }
+        }
+        return try prepare(id: accessory.registryID, name: device.ioService.productName)
     }
 
     func close() async {
-        sampleInterface?.destroy()
-        sampleInterface = nil
-        // Closing fails if the dongle is already gone, which leaves nothing to clean up.
+        // A detach supersedes stop errors. The interface must still be released.
+        try? await stop()
+        destroy()
         try? await accessory.close()
+        device = nil
+    }
+
+    func control(_ request: Control) throws -> [UInt8] {
+        guard family != .v4, let device else { throw CocoaError(.featureUnsupported) }
+        let setup = IOUSBDeviceRequest(bmRequestType: request.direction, bRequest: request.number,
+                                       wValue: request.value, wIndex: request.index, wLength: UInt16(request.length))
+        let data = request.length == 0 ? nil : try device.ioData(withCapacity: request.length)
+        data?.length = request.length
+        if !request.payload.isEmpty { data?.setData(Data(request.payload)) }
+        var count = 0
+        try device.__send(setup, data: data, bytesTransferred: &count, completionTimeout: 0.5)
+        guard count == request.length else { throw CocoaError(.fileReadCorruptFile) }
+        guard request.direction == 0xc0, let data else { return [] }
+        return Array(UnsafeRawBufferPointer(start: data.bytes, count: count))
+    }
+
+    func clearHalt() throws {
+        guard let pipe else { throw CocoaError(.featureUnsupported) }
+        try pipe.clearStall()
+    }
+
+    func submit(_ slot: Int, size: Int) throws {
+        guard let pipe, let sampleInterface else { throw CocoaError(.featureUnsupported) }
+        let buffer = try buffers[slot] ?? sampleInterface.ioData(withCapacity: size)
+        buffers[slot] = buffer
+        buffer.length = size
+        try pipe.enqueueIORequest(with: buffer, completionTimeout: 0) { [weak self] status, count in
+            // Return from the framework callback before any abort or destroy, preserving FIFO order.
+            self?.queue.async { [weak self] in
+                self?.assumeIsolated { $0.completed(slot, status: status, count: count) }
+            }
+        }
+    }
+
+    func copyBytes(_ slot: Int, count: Int) -> [UInt8] {
+        guard let buffer = buffers[slot], buffer.length == count else { return [] }
+        return Array(UnsafeRawBufferPointer(start: buffer.bytes, count: count))
+    }
+
+    func abort() throws {
+        guard let pipe else { throw CocoaError(.featureUnsupported) }
+        try pipe.__abort(with: .asynchronous)
+    }
+
+    func destroy() {
+        transfers.destroyed = true
+        sampleInterface?.destroy()
+        buffers.removeAll()
+        pipe = nil
+        sampleInterface = nil
+    }
+
+    func arm(after delay: Duration, _ action: @escaping @Sendable () async -> Void) {
+        disarm()
+        timer = Task {
+            do { try await Task.sleep(for: delay) } catch { return }
+            await action()
+        }
+    }
+
+    func disarm() {
+        timer?.cancel()
+        timer = nil
     }
 
     /// Interfaces appear a moment after a device is configured, so this waits up to two seconds.
@@ -61,15 +151,16 @@ actor DongleConnection {
             if let service = device.interface(number: 0) { return service }
             do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
         }
-        throw USBFailure(step: .findInterface, detail: "Interface 0 did not appear.")
+        throw USBFailure(step: .findInterface, detail: String(localized: .missing))
     }
 }
 
 extension IOUSBHostInterface {
-    fileprivate var hasBulkInput: Bool {
+    fileprivate func hasBulkInput(address: UInt8?) -> Bool {
         var current: UnsafePointer<IOUSBDescriptorHeader>?
         while let endpoint = IOUSBGetNextEndpointDescriptor(configurationDescriptor, interfaceDescriptor, current) {
-            if EndpointKind(address: endpoint.pointee.bEndpointAddress, attributes: endpoint.pointee.bmAttributes)
+            if address == nil || address == endpoint.pointee.bEndpointAddress,
+               EndpointKind(address: endpoint.pointee.bEndpointAddress, attributes: endpoint.pointee.bmAttributes)
                 == .bulkInput { return true }
             current = UnsafeRawPointer(endpoint).assumingMemoryBound(to: IOUSBDescriptorHeader.self)
         }

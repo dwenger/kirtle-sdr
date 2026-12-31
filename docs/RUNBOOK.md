@@ -42,13 +42,26 @@ An unsigned copy can't see USB accessories, because macOS grants that permission
    PRODUCT_BUNDLE_IDENTIFIER = your.bundle.identifier
    ```
 3. Open `App/KirtleSDR.xcodeproj` in Xcode and press Run.
-4. Attach the dongle as the [user guide](USER_GUIDE.md) describes. The window should say **Blog V4 Is Connected**.
+4. Attach the radio as the [user guide](USER_GUIDE.md) describes. Check its name. A V4 should show **Blog V4 Is Connected**.
 
-To confirm it outside the app, run this while the app is open. `UsbExclusiveOwner` should name Kirtle SDR.
+To confirm V4 ownership outside the app, run this while the app is open. `UsbExclusiveOwner` should name Kirtle SDR.
 
 ```sh
 ioreg -r -l -w0 -n "Blog V4" | grep UsbExclusiveOwner
 ```
+
+### Airspy hardware check
+
+Repeat for each available Mini, R2 and HF+ Discovery. Keep the README marked untested until the check passes. Record the model, macOS version and outcome without serial numbers.
+
+1. Attach the radio and check the name in the window.
+2. Select a strong local FM station and press **Listen**. Check for clear audio within two seconds.
+3. Listen for ten minutes. Count skips and note each **Some sound was lost.** warning.
+4. Change station and region while playing. On a Mini or R2 move gain from end to end.
+5. Unplug while playing. Check that the window returns to waiting, plug back in and listen again.
+6. Quit while playing. Open the radio in another program and verify it still works there.
+
+For the separate [spec 2 speed check](specs/0002-airspy-radios.md#9-proof), use a release build on a Mac outside CI. Time only conversion and FM processing of 60 seconds of generated Mini input on one thread. The budget is 7.5 seconds total. Report both stage times if it misses.
 
 ## 4. When something fails
 

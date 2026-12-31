@@ -9,11 +9,10 @@ Receiving radio means sending commands to the dongle's USB chip and tuner. The w
 ## Decision
 
 - Write hardware support independently. Nobody working on this project reads, copies or translates GPL radio code, and coding agents follow the same rule.
-- Write no chip or tuner commands until the project has documentation it may legally use.
-- Record the source of every hardware fact next to the code that uses it.
-- Until then, send only standard USB requests, which the USB specification defines.
+- Accept the maker's published BSD three-clause library code as documentation for the Airspy Mini, R2 and HF+ Discovery. [Spec 2](../specs/0002-airspy-radios.md) records the sources and is the only source of commands for implementation. Include the complete notices in `Sources/KirtleUI/Acknowledgements.txt` and make them available from Help.
+- The GPL restriction includes Airspy's own command-line tools. For RTL devices and all other hardware, send only standard USB requests until the project approves usable documentation.
+- Record the source of hardware facts next to the code that uses them.
 
 ## Consequences
 
-- The app can't receive radio until that documentation arrives.
-- Work that doesn't depend on it, such as signal processing and the display, can go ahead with generated test signals.
+The project can implement and test the listed Airspy requests with scripted links. Live reception remains unverified on hardware. The V4 still receives no vendor requests.

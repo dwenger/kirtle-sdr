@@ -26,7 +26,7 @@ private func little(_ value: UInt32) -> [UInt8] {
     withUnsafeBytes(of: value.littleEndian, Array.init)
 }
 
-private actor Script: RadioLink {
+actor Script: RadioLink {
     nonisolated let family: Family
     let transfers = Transfers()
     var history: [String] = []
@@ -105,9 +105,17 @@ private actor Script: RadioLink {
         bytes = data
         completed(slot, status: error, count: short ? 1 : (family == .hf ? 19968 : 262144))
     }
-    func arm(_ action: @escaping @Sendable () async -> Void) { timer = action }
+    private var remaining = Duration.zero
+    func arm(after delay: Duration, _ action: @escaping @Sendable () async -> Void) {
+        remaining = delay
+        timer = action
+    }
+    func advance(by duration: Duration) async {
+        remaining -= duration
+        if remaining <= .zero { await timer?() }
+    }
     func disarm() { timer = nil }
-    func advanceTwoSeconds() async { await timer?() }
+    func advanceTwoSeconds() async { await advance(by: .seconds(2)) }
     func idle() -> Bool { pending.isEmpty && timer == nil }
 }
 
@@ -270,6 +278,7 @@ func A7_frequency(station: Int) async throws {
         let limit = family == .hf ? 64 : 32
         var iterator = stream.blocks.makeAsyncIterator()
         for n in 0..<(limit+3) {
+            await link.advance(by: .milliseconds(100))
             let stale = await link.timer
             await link.complete(n%16)
             await stale?()
@@ -286,7 +295,11 @@ func A7_frequency(station: Int) async throws {
     for kind in 0...2 {
         let link = try await opened()
         let stream = try await start(link)
-        if kind == 0 { await link.advanceTwoSeconds() }
+        if kind == 0 {
+            await link.advance(by: .milliseconds(1999))
+            #expect(await link.pending.count == 16)
+            await link.advance(by: .milliseconds(1))
+        }
         else { await link.complete(0,short: kind == 1,error: kind == 2 ? 3 : 0) }
         do { for try await _ in stream.blocks {}; Issue.record("stream ended normally") }
         catch let failure as USBFailure {
@@ -339,4 +352,64 @@ func A7_frequency(station: Int) async throws {
     let dongle = try await v4.prepare(id: 1, name: "Blog V4")
     #expect(dongle.radio == nil)
     #expect(await v4.history.isEmpty)
+}
+
+private extension Script {
+    var stoppingCount: Int { transfers.waiters.count }
+}
+
+@Test(.timeLimit(.minutes(1))) func A10_bothStopsWaitForLastCompletionOrDeadline() async throws {
+    for timeout in [false, true] {
+        let link = try await opened()
+        _ = try await start(link)
+        await link.reset(fail: [0], drain: false)
+        let first = Task { try await link.stop() }
+        while await link.stoppingCount < 1 { await Task.yield() }
+        let second = Task { try await link.stop() }
+        while await link.stoppingCount < 2 { await Task.yield() }
+        for slot in 0..<15 { await link.complete(slot) }
+        #expect(await link.stoppingCount == 2)
+        #expect(await link.history == ["1/0/0", "abort"])
+        await link.advance(by: .milliseconds(1999))
+        #expect(await link.stoppingCount == 2)
+        if timeout { await link.advance(by: .milliseconds(1)) } else { await link.complete(15) }
+        for task in [first, second] {
+            do { try await task.value; Issue.record("Stop ignored the first error") }
+            catch let failure as USBFailure { #expect(failure.detail.contains("0x1)")) }
+        }
+        #expect(await link.needsReopen == timeout)
+        #expect(await link.idle())
+    }
+}
+
+@Test func A10_unplugDuringAbort() async throws {
+    let link = try await opened()
+    _ = try await start(link)
+    await link.reset(fail: [0, 1], drain: false, gone: true)
+    try await link.stop()
+    #expect(await link.needsReopen)
+    #expect(await link.idle())
+}
+
+@Test(.timeLimit(.minutes(1))) func A10_unplugWithoutCompletions() async throws {
+    let link = try await opened()
+    _ = try await start(link)
+    await link.reset(fail: [0], drain: false, gone: true)
+    let stop = Task { try await link.stop() }
+    while await link.stoppingCount == 0 { try Task.checkCancellation(); await Task.yield() }
+    await link.advanceTwoSeconds()
+    try await stop.value
+    #expect(await link.needsReopen)
+    #expect(await link.idle())
+}
+
+@Test func A21_matching() async throws {
+    #expect(AccessoryDongleSource.matchingCriteria.count == 3)
+}
+
+@Test func A19_reopenedRadioHasFreshIdentity() async throws {
+    let first = try await Script(.mini).prepare(id: 1, name: nil)
+    let second = try await Script(.mini).prepare(id: 1, name: nil)
+    #expect(first != second)
+    #expect(first == first)
 }

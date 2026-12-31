@@ -16,6 +16,7 @@ final class Transfers {
     var running: Bool { stream != nil && !stopping }
     var stopping = false
     var destroyed = false
+    var disconnected = false
     var pending = Set<Int>()
     var losses = Losses()
     var dropped = 0
@@ -30,6 +31,7 @@ final class Transfers {
         dropped = 0
         streamFailure = nil
         stopFailure = nil
+        disconnected = false
     }
 }
 
@@ -51,7 +53,7 @@ extension RadioLink {
     func watch() {
         transfers.deadline &+= 1
         let deadline = transfers.deadline
-        arm { [weak self] in await self?.expired(deadline) }
+        arm(after: .seconds(2)) { [weak self] in await self?.expired(deadline) }
     }
 
     private func expired(_ deadline: Int) {
@@ -109,9 +111,13 @@ extension RadioLink {
     private func beginStop(_ failure: USBFailure?) {
         transfers.stopping = true
         transfers.streamFailure = failure
+        transfers.disconnected = failure?.disconnected == true
         disarm()
         do { try send(family == .hf ? HFRequest.off.control() : MiniRequest.off.control()) }
-        catch { if !error.disconnected { transfers.stopFailure = error } }
+        catch {
+            if error.disconnected { transfers.disconnected = true }
+            else if !transfers.disconnected { transfers.stopFailure = error }
+        }
         do { try abort() }
         catch {
             destroyAfterFailure(USBFailure(String(localized: .abort), error))
@@ -121,7 +127,9 @@ extension RadioLink {
     }
 
     private func destroyAfterFailure(_ failure: USBFailure) {
-        if !failure.disconnected && transfers.stopFailure == nil { transfers.stopFailure = failure }
+        if !transfers.disconnected && !failure.disconnected && transfers.stopFailure == nil {
+            transfers.stopFailure = failure
+        }
         transfers.destroyed = true
         destroy()
         transfers.pending.removeAll()

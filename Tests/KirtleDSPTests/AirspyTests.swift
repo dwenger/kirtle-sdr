@@ -132,3 +132,27 @@ func A13_A15_intervals(hz: Int) throws {
     _ = receiver.process(one)
     #expect(receiver.measurements.channelPower != nil)
 }
+
+@Test(arguments: rates)
+func A15_measurementsBetweenUnevenBlocks(hz: Int) throws {
+    let rate = try #require(FMRate(rawValue: hz))
+    let offset = hz == 768000 ? 200000 : -hz/4
+    var converter = RadioConverter(hz == 768000 ? .imaginaryFirst : .real)
+    let bytes = radioTone(rate: hz)
+    var reference = try FMReceiver(stationOffset: offset, deemphasis: .microseconds75, sampleRate: rate)
+    let expected = reference.process(try converter.convert(bytes))
+    for sizes in [[1, 7, 101, 4093], [19968, 262144]] {
+        var receiver = try FMReceiver(stationOffset: offset, deemphasis: .microseconds75, sampleRate: rate)
+        var audio: [Float] = []
+        var start = 0, index = 0
+        while start < bytes.count {
+            let end = min(bytes.count, start + sizes[index % sizes.count] * 4)
+            audio += receiver.process(try converter.convert(Array(bytes[start..<end])))
+            _ = receiver.takeMeasurements()
+            start = end
+            index += 1
+        }
+        #expect(audio.count == expected.count)
+        #expect(zip(audio, expected).allSatisfy { abs($0 - $1) <= 1e-5 })
+    }
+}
